@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VELOX — Lobby Turniejowe, Drop Map & Leaderboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #050508;
+      --bg-card: rgba(13, 13, 22, 0.88);
+      --bg-card-hover: rgba(24, 21, 40, 0.96);
+      --purple-primary: #8b2cf5;
+      --purple-bright: #a855f7;
+      --purple-neon: #c084fc;
+      --border-subtle: rgba(168, 85, 247, 0.24);
+      --border-bright: rgba(192, 132, 252, 0.62);
+      --text-main: #ffffff;
+      --text-muted: #9ca3af;
+      --gold: #fbbf24;
+      --silver: #e2e8f0;
+      --bronze: #fb923c;
+      --success: #34d399;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .bg-scene {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% -15%, rgba(139, 44, 245, 0.32), transparent 55%),
+        linear-gradient(180deg, #07070d 0%, #040407 100%);
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: -60px;
+      background-image:
+        linear-gradient(rgba(168, 85, 247, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168, 85, 247, 0.055) 1px, transparent 1px);
+      background-size: 48px 48px;
+      animation: gridDrift 22s linear infinite;
+      mask-image: radial-gradient(ellipse at 50% 25%, black 35%, transparent 82%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 25%, black 35%, transparent 82%);
+    }
+
+    @keyframes gridDrift {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(48px); }
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.42;
+      animation: orbFloat 14s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 440px; height: 440px; background: #7e22ce; top: -120px; left: 12%; }
+    .orb-2 { width: 380px; height: 380px; background: #9333ea; top: 24%; right: -80px; animation-delay: -5s; }
+    .orb-3 { width: 340px; height: 340px; background: #4c1d95; bottom: -100px; left: -60px; animation-delay: -9s; }
+
+    @keyframes orbFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(35px, 28px) scale(1.08); }
+      100% { transform: translate(-25px, 45px) scale(0.95); }
+    }
+
+    .particles { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+    .particle {
+      position: absolute;
+      bottom: -12px;
+      border-radius: 50%;
+      background: #c084fc;
+      box-shadow: 0 0 10px #a855f7, 0 0 18px #8b2cf5;
+      opacity: 0;
+      animation: particleRise linear infinite;
+    }
+    @keyframes particleRise {
+      0% { transform: translateY(0) scale(0.7); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.45; }
+      100% { transform: translateY(-105vh) scale(1.3); opacity: 0; }
+    }
+
+    .gate-overlay, .player-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(5, 5, 10, 0.88);
+      backdrop-filter: blur(18px);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .player-modal-overlay { z-index: 60; }
+    .gate-overlay.hidden, .player-modal-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+    .gate-card, .player-modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: linear-gradient(180deg, rgba(20, 18, 36, 0.96) 0%, rgba(10, 10, 18, 0.98) 100%);
+      border: 1px solid var(--border-bright);
+      border-radius: 22px;
+      padding: 32px 26px;
+      text-align: center;
+      box-shadow: 0 25px 70px -15px rgba(139, 44, 245, 0.55);
+    }
+    .player-modal-card { max-width: 720px; text-align: left; padding: 26px 24px; max-height: 86vh; display: flex; flex-direction: column; }
+    .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 16px; }
+    .modal-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 20px; }
+    .modal-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .games-list { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .game-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(168,85,247,0.2); border-radius: 14px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .game-card-title { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 13px; color: #e9d5ff; }
+    .game-stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+    .stat-chip { background: rgba(139,44,245,0.14); border: 1px solid rgba(192,132,252,0.28); color: #f3e8ff; padding: 5px 10px; border-radius: 9px; font-weight: 700; }
+    .stat-chip.pts { background: rgba(147,51,234,0.28); color: #d8b4fe; font-family: 'Montserrat', sans-serif; font-weight: 900; }
+
+    .gate-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 26px; text-transform: uppercase; margin: 14px 0 8px; }
+    .gate-sub { color: var(--text-muted); font-size: 13px; line-height: 1.55; margin-bottom: 22px; }
+    .gate-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .gate-form { display: none; text-align: left; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border-subtle); }
+    .gate-form.open { display: block; }
+
+    .wrapper { position: relative; z-index: 1; max-width: 1260px; margin: 0 auto; padding: 26px 20px 76px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; background: rgba(13,13,22,0.82); border: 1px solid var(--border-subtle); border-radius: 18px; backdrop-filter: blur(16px); margin-bottom: 32px; flex-wrap: wrap; gap: 14px; }
+    .logo-wrap { display: flex; align-items: center; gap: 14px; }
+    .logo-mark { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: 27px; letter-spacing: 1.5px; display: flex; }
+    .logo-mark .ox { background: linear-gradient(135deg, #c084fc, #7e22ce); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .cup-badge { background: rgba(139,44,245,0.22); border: 1px solid rgba(192,132,252,0.45); color: #e9d5ff; font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: 2px; padding: 6px 12px; border-radius: 999px; text-transform: uppercase; }
+    .nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .live-pill { display: inline-flex; align-items: center; gap: 8px; background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.32); color: #6ee7b7; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+    .live-dot { width: 8px; height: 8px; background: #10b981; border-radius: 50%; }
+
+    .hero { text-align: center; margin-bottom: 34px; }
+    .hero-eyebrow { display: inline-flex; color: var(--purple-neon); font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 12px; letter-spacing: 3.5px; text-transform: uppercase; margin-bottom: 12px; padding: 6px 16px; border-radius: 999px; background: rgba(139,44,245,0.1); border: 1px solid rgba(168,85,247,0.25); }
+    .hero h1 { font-family: 'Montserrat', sans-serif; font-weight: 900; font-style: italic; font-size: clamp(32px, 5.5vw, 56px); line-height: 1.04; text-transform: uppercase; margin-bottom: 12px; }
+    .hero h1 span { background: linear-gradient(90deg, #fff, #d8b4fe 45%, #9333ea 85%, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hero p { color: var(--text-muted); max-width: 720px; margin: 0 auto; font-size: 15px; line-height: 1.65; }
+
+    .tournaments-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-bottom: 32px; }
+    .tournament-card { background: linear-gradient(180deg, rgba(20,18,36,0.92) 0%, rgba(11,11,20,0.96) 100%); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+    .t-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .t-date { font-size: 12px; color: #d8b4fe; font-weight: 700; background: rgba(139,44,245,0.14); border: 1px solid rgba(192,132,252,0.25); padding: 5px 11px; border-radius: 999px; }
+    .reg-badge { font-size: 11px; font-weight: 800; text-transform: uppercase; padding: 5px 11px; border-radius: 999px; }
+    .reg-open { background: rgba(52,211,153,0.14); color: var(--success); border: 1px solid rgba(52,211,153,0.35); }
+    .reg-closed { background: rgba(248,113,113,0.12); color: var(--danger); border: 1px solid rgba(248,113,113,0.3); }
+    .t-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 20px; margin-top: 10px; }
+    .t-desc { font-size: 13px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+    .t-prizes-mini { background: rgba(255,255,255,0.03); border: 1px solid rgba(168,85,247,0.16); border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.65; }
+    .t-prizes-mini strong { color: var(--gold); }
+    .t-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06); }
+
+    .live-counter-box { display: inline-flex; align-items: center; gap: 8px; background: rgba(139,44,245,0.16); border: 1px solid rgba(192,132,252,0.35); padding: 7px 12px; border-radius: 11px; font-size: 12px; font-weight: 700; }
+    .live-counter-num { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 15px; color: var(--gold); }
+
+    .signup-box { background: rgba(139,44,245,0.07); border: 1px solid rgba(168,85,247,0.25); border-radius: 14px; padding: 14px; margin-top: 8px; }
+    .signup-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+    @media (max-width: 600px) { .signup-row { grid-template-columns: 1fr; } }
+    .signup-list-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .signup-chip { font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.05); border: 1px solid rgba(192,132,252,0.25); color: #e9d5ff; padding: 4px 9px; border-radius: 8px; }
+
+    .code-banner { margin-bottom: 24px; padding: 20px; border-radius: 18px; background: linear-gradient(135deg, rgba(139,44,245,0.18), rgba(16,185,129,0.08)); border: 1px solid rgba(192,132,252,0.45); }
+    .code-banner-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .code-reveal-box { margin-top: 14px; padding: 16px; border-radius: 14px; background: rgba(5,5,10,0.78); border: 1px solid rgba(52,211,153,0.45); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .code-reveal-value { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 24px; letter-spacing: 2px; color: var(--success); }
+    .games-codes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+    .game-code-card { background: rgba(8,8,15,0.8); border: 1px solid rgba(168,85,247,0.22); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .game-code-card.active { border-color: var(--success); }
+
+    .drop-map-section { margin-bottom: 28px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 20px; }
+    .drop-map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 365px; gap: 18px; margin-top: 14px; align-items: start; }
+    @media (max-width: 980px) { .drop-map-layout { grid-template-columns: 1fr; } }
+    .drop-map-stage { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 16px; overflow: hidden; border: 2px solid #00f5ff; box-shadow: 0 0 34px rgba(0, 245, 255, 0.22); background: #070b14; touch-action: none; }
+    .drop-map-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    .drop-map-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; z-index: 2; }
+    .drop-sidebar { background: rgba(8,8,15,0.88); border: 1px solid rgba(168,85,247,0.25); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .drop-zones-list { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow-y: auto; }
+    .drop-zone-card { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.12); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .drop-zone-card.active { border-color: #ffffff; background: rgba(255,255,255,0.09); }
+    .drop-zone-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+    .claim-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.16); padding: 5px 8px; border-radius: 8px; font-size: 12px; }
+
+    .admin-zone-studio { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr); gap: 18px; margin-top: 12px; align-items: start; }
+    @media (max-width: 980px) { .admin-zone-studio { grid-template-columns: 1fr; } }
+    .mode-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .mode-pill.active { background: linear-gradient(135deg, #00c2ff, #7e22ce); color: #fff; border-color: #fff; }
+    .zone-inspector-card { background: rgba(8,8,15,0.88); border: 1px solid rgba(192,132,252,0.32); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .coords-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .zone-list-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: rgba(8,8,15,0.82); border: 1px solid rgba(168,85,247,0.2); border-radius: 10px; cursor: pointer; flex-wrap: wrap; }
+    .zone-list-item.active { border-color: #ffffff; background: rgba(139,44,245,0.22); }
+    .zone-swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; flex-shrink: 0; }
+
+    .admin-signups-box { margin-top: 18px; background: rgba(139,44,245,0.07); border: 1px solid rgba(168,85,247,0.25); border-radius: 14px; padding: 18px; }
+    .admin-signup-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(8,8,15,0.75); border: 1px solid rgba(168,85,247,0.18); border-radius: 10px; flex-wrap: wrap; }
+    .admin-signup-item.dup-ip { border-color: rgba(251,191,36,0.65); background: rgba(251,191,36,0.08); }
+    .dup-tag { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; color: var(--gold); background: rgba(251,191,36,0.18); border: 1px solid rgba(251,191,36,0.45); }
+
+    .tier-editor-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .tier-editor-row { display: grid; grid-template-columns: 74px 74px 1fr auto; gap: 6px; align-items: center; }
+    .tier-editor-row.prize-row { grid-template-columns: 70px 70px 1fr 1fr auto; }
+
+    .prizes-section { margin-bottom: 28px; }
+    .prizes-header, .scoring-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+    .prizes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .prize-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+    .prize-card.top1 { border-color: rgba(251,191,36,0.55); }
+    .prize-place { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--purple-neon); }
+    .top1 .prize-place { color: var(--gold); }
+    .prize-value { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 20px; }
+    .prize-desc { font-size: 12px; color: var(--text-muted); }
+
+    .section-tag { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #d8b4fe; display: flex; align-items: center; gap: 8px; }
+    .section-tag::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #c084fc, #7e22ce); }
+
+    .scoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .score-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 18px 20px; display: flex; align-items: center; justify-content: space-between; }
+    .score-label { color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+    .score-title { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 15px; margin-top: 4px; }
+    .score-val { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 21px; color: #e9d5ff; background: rgba(147,51,234,0.28); border: 1px solid rgba(192,132,252,0.38); padding: 8px 13px; border-radius: 12px; }
+
+    .drawer { background: rgba(14,14,24,0.94); border: 1px solid var(--border-subtle); border-radius: 18px; padding: 0 22px; max-height: 0; overflow: hidden; opacity: 0; margin-bottom: 0; transition: all 0.35s ease; }
+    .drawer.open { max-height: 22000px; opacity: 1; padding: 22px; margin-bottom: 30px; }
+    .rules-grid, .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 820px) { .rules-grid, .admin-grid { grid-template-columns: 1fr; } }
+    .tier-list { display: flex; flex-direction: column; gap: 8px; }
+    .tier-row { display: flex; justify-content: space-between; padding: 10px 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(168,85,247,0.14); border-radius: 10px; font-size: 13px; }
+    .box-panel { background: rgba(139,44,245,0.07); border: 1px solid rgba(168,85,247,0.25); border-radius: 14px; padding: 18px; }
+    .box-panel h4 { font-family: 'Montserrat', sans-serif; font-size: 14px; margin-bottom: 12px; color: #f3e8ff; }
+    .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-row-3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-bottom: 10px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .field input, .field textarea, .field select, .inline-input { width: 100%; background: #08080f; border: 1px solid var(--border-subtle); color: #fff; padding: 9px 12px; border-radius: 10px; font-size: 13px; }
+    .field textarea { min-height: 110px; font-family: monospace; }
+    .checkbox-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #e9d5ff; font-weight: 600; margin: 8px 0 12px; cursor: pointer; }
+    .checkbox-line input { width: auto; }
+
+    .imported-panel { margin-top: 18px; background: rgba(139,44,245,0.07); border: 1px solid rgba(168,85,247,0.25); border-radius: 14px; padding: 18px; }
+    .imported-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .imported-list { display: flex; flex-direction: column; gap: 8px; }
+    .imported-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(8,8,15,0.75); border: 1px solid rgba(168,85,247,0.18); border-radius: 10px; flex-wrap: wrap; }
+    .imported-name { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 13px; color: #f3e8ff; }
+    .imported-sub { font-size: 12px; color: var(--text-muted); }
+
+    .sim-result { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 16px; color: #c084fc; text-align: center; padding: 11px; background: rgba(5,5,8,0.7); border-radius: 10px; margin-top: 8px; }
+    .sim-breakdown { margin-top: 8px; font-size: 12px; color: var(--text-muted); padding: 9px 12px; border-radius: 10px; background: rgba(5,5,8,0.45); }
+    .feedback-msg { margin-top: 8px; font-size: 12px; font-weight: 600; min-height: 18px; }
+    .feedback-ok { color: var(--success); }
+    .feedback-err { color: var(--danger); }
+
+    .podium-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 36px; align-items: end; }
+    @media (max-width: 780px) { .podium-grid { grid-template-columns: 1fr; } }
+    .podium-card { background: linear-gradient(180deg, rgba(24,22,42,0.94) 0%, rgba(11,11,19,0.98) 100%); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 24px 20px; text-align: center; cursor: pointer; }
+    .podium-card.first { border-color: rgba(251,191,36,0.65); padding-top: 34px; }
+    .podium-nick { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 20px; margin-bottom: 6px; }
+    .podium-pts { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 32px; margin-bottom: 10px; }
+    .podium-meta { display: flex; justify-content: center; gap: 14px; font-size: 12px; color: var(--text-muted); }
+
+    .controls { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .search-wrap { flex: 1; min-width: 240px; }
+    .search-box { width: 100%; background: var(--bg-card); border: 1px solid var(--border-subtle); color: #fff; padding: 13px 18px; border-radius: 14px; font-size: 14px; }
+    .btn-group { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 12px; padding: 11px 16px; border-radius: 14px; border: none; cursor: pointer; text-transform: uppercase; }
+    .btn-primary { background: linear-gradient(135deg, #9333ea, #6d28d9); color: #fff; }
+    .btn-ghost { background: var(--bg-card); color: #e9d5ff; border: 1px solid var(--border-subtle); }
+    .btn-danger { background: rgba(248,113,113,0.14); color: var(--danger); border: 1px solid rgba(248,113,113,0.38); padding: 8px 12px; font-size: 11px; }
+
+    .table-wrap { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 20px; overflow: hidden; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 650px; }
+    thead th { background: rgba(24,20,40,0.96); color: #a78bfa; font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; padding: 17px 20px; text-align: left; }
+    tbody tr.player-row { border-bottom: 1px solid rgba(255,255,255,0.045); cursor: pointer; }
+    tbody tr.player-row:hover { background: rgba(139,44,245,0.14); }
+    td { padding: 15px 20px; font-size: 14px; }
+    .player-cell { font-weight: 700; display: flex; align-items: center; gap: 12px; }
+    .player-avatar { width: 34px; height: 34px; border-radius: 10px; background: rgba(147,51,234,0.4); border: 1px solid rgba(192,132,252,0.4); display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; }
+    .pts-cell { font-family: 'Montserrat', sans-serif; font-weight: 900; color: #d8b4fe; }
+    .win-badge { background: rgba(251,191,36,0.14); color: var(--gold); border: 1px solid rgba(251,191,36,0.35); font-weight: 800; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+    .empty-state { text-align: center; padding: 54px 24px; }
+    .footer { text-align: center; margin-top: 40px; color: #6b7280; font-size: 12px; }
+    .footer span { color: #c084fc; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="bg-scene">
+    <div class="bg-grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+  <div class="particles" id="particlesContainer"></div>
+
+  <div class="player-modal-overlay hidden" id="playerModalOverlay" onclick="closePlayerModalOnBackdrop(event)">
+    <div class="player-modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="playerModalTitle">Gracz</div>
+          <div class="modal-sub" id="playerModalSub">Historia rozegranych gier</div>
+        </div>
+        <button class="btn btn-ghost" onclick="closePlayerModal()">Zamknij ✕</button>
+      </div>
+      <div class="games-list" id="playerGamesList"></div>
+    </div>
+  </div>
+
+  <div class="gate-overlay" id="gateOverlay">
+    <div class="gate-card">
+      <div class="logo-mark" style="justify-content:center;"><span>VEL</span><span class="ox">OX</span></div>
+      <div class="gate-title">LOBBY TURNIEJOWE</div>
+      <p class="gate-sub">Zaloguj się jako administrator, aby zarządzać turniejami, mapami, regionami Drop Map, kodami customów (1–10) i wynikami — albo wejdź do lobby.</p>
+      <div class="gate-actions">
+        <button class="btn btn-primary" onclick="openGateLoginForm()">Login Admina</button>
+        <button class="btn btn-ghost" onclick="skipGateToLobby()">Wejdź do Lobby</button>
+      </div>
+      <div class="gate-form" id="gateLoginForm">
+        <div class="field"><label>Login</label><input type="text" id="gateLogin" autocomplete="username" /></div>
+        <div class="field"><label>Hasło</label><input type="password" id="gatePassword" autocomplete="current-password" /></div>
+        <button class="btn btn-primary" style="width:100%;" onclick="submitGateLogin()">Zaloguj do Panelu</button>
+        <div class="feedback-msg" id="gateFeedback"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrapper">
+    <header class="topbar">
+      <div class="logo-wrap">
+        <div class="logo-mark"><span>VEL</span><span class="ox">OX</span></div>
+        <span class="cup-badge" id="headerBadge">VELOX LOBBY</span>
+      </div>
+      <div class="nav-right">
+        <button class="btn btn-ghost" id="backToLobbyBtn" style="display:none;" onclick="backToLobby()">← Lobby Turniejów</button>
+        <button class="btn btn-primary" id="adminBarBtn" style="display:none;" onclick="toggleDrawer('adminDrawer')">Panel Admina</button>
+        <button class="btn btn-danger" id="resetAllBarBtn" style="display:none;" onclick="resetAllTournamentData()">Resetuj cache</button>
+        <button class="btn btn-ghost" id="logoutBarBtn" style="display:none;" onclick="logoutAdmin()">Wyloguj</button>
+        <div class="live-pill"><span class="live-dot"></span><span id="statusText">Supabase Live • VELOX</span></div>
+      </div>
+    </header>
+
+    <div class="drawer" id="adminDrawer">
+      <div class="section-tag" style="margin-bottom:14px;">Panel Administratora — Turnieje, Mapy, Regiony Drop Map, Nagrody i Punktacja</div>
+      <div class="admin-grid">
+        <div class="box-panel">
+          <h4>Utwórz nowy turniej</h4>
+          <div class="field"><label>Nazwa turnieju</label><input type="text" id="newTourName" placeholder="np. VELOX CUP #2" /></div>
+          <div class="form-row-2">
+            <div class="field"><label>Data i godzina</label><input type="text" id="newTourDate" placeholder="24.12.2026 • 18:00" /></div>
+            <div class="field"><label>Limit miejsc (0 = brak)</label><input type="number" id="newTourCap" min="0" value="100" /></div>
+          </div>
+          <div class="field"><label>Opis</label><input type="text" id="newTourDesc" placeholder="Solo / Trio EU" /></div>
+          <div class="field">
+            <label>Progi nagród</label>
+            <div class="tier-editor-list" id="newPrizeTiersList"></div>
+            <button type="button" class="btn btn-ghost" onclick="addPrizeTierRow('newPrizeTiersList')">+ Dodaj próg nagrody</button>
+          </div>
+          <div class="form-row-2">
+            <div class="field"><label>Bonus za #1 Win</label><input type="number" id="newScoreWinBonus" value="9" /></div>
+            <div class="field"><label>Punkty za 1 Kill</label><input type="number" id="newScoreKillPts" step="0.5" value="1" /></div>
+          </div>
+          <div class="field">
+            <label>Progi punktacji placementu</label>
+            <div class="tier-editor-list" id="newScoreTiersList"></div>
+            <button type="button" class="btn btn-ghost" onclick="addScoreTierRow('newScoreTiersList')">+ Dodaj próg punktacji</button>
+          </div>
+          <label class="checkbox-line"><input type="checkbox" id="newTourRegOpen" checked /> Zapisy otwarte</label>
+          <button class="btn btn-primary" style="width:100%;" onclick="createTournament()">+ Dodaj turniej</button>
+          <div class="feedback-msg" id="tourAdminFeedback"></div>
+        </div>
+
+        <div class="box-panel">
+          <h4>Edycja wybranego turnieju & Mapa</h4>
+          <div class="field"><label>Wybierz turniej</label><select id="editTourSelect" onchange="onAdminTournamentChange()"></select></div>
+          <div class="field"><label>Nazwa turnieju</label><input type="text" id="editTourName" /></div>
+          <div class="form-row-2">
+            <div class="field"><label>Data</label><input type="text" id="editTourDate" /></div>
+            <div class="field"><label>Limit miejsc</label><input type="number" id="editTourCap" min="0" /></div>
+          </div>
+          <div class="field"><label>Opis</label><input type="text" id="editTourDesc" /></div>
+          <div class="field">
+            <label>Mapa turnieju (PNG/JPG/WEBP — zapisuje się w Supabase Storage)</label>
+            <input type="file" id="adminMapFileInput" accept="image/png,image/jpeg,image/webp" />
+          </div>
+          <div class="btn-group" style="margin-bottom:10px;">
+            <button type="button" class="btn btn-primary" onclick="uploadTournamentMap()">Wyślij i zapisz mapę</button>
+          </div>
+          <div class="feedback-msg" id="adminMapFeedback"></div>
+          <div class="field">
+            <label>Progi nagród</label>
+            <div class="tier-editor-list" id="editPrizeTiersList"></div>
+            <button type="button" class="btn btn-ghost" onclick="addPrizeTierRow('editPrizeTiersList')">+ Dodaj próg nagrody</button>
+          </div>
+          <div class="form-row-2">
+            <div class="field"><label>Bonus za #1 Win</label><input type="number" id="editScoreWinBonus" value="9" /></div>
+            <div class="field"><label>Punkty za 1 Kill</label><input type="number" id="editScoreKillPts" step="0.5" value="1" /></div>
+          </div>
+          <div class="field">
+            <label>Progi punktacji placementu</label>
+            <div class="tier-editor-list" id="editScoreTiersList"></div>
+            <button type="button" class="btn btn-ghost" onclick="addScoreTierRow('editScoreTiersList')">+ Dodaj próg punktacji</button>
+          </div>
+          <label class="checkbox-line"><input type="checkbox" id="editTourRegOpen" /> Zapisy otwarte</label>
+          <div class="btn-group">
+            <button class="btn btn-primary" onclick="saveTournamentEdits()">Zapisz zmiany</button>
+            <button class="btn btn-danger" onclick="deleteSelectedTournament()">Usuń turniej</button>
+          </div>
+          <div class="feedback-msg" id="editTourFeedback"></div>
+        </div>
+      </div>
+
+      <div class="imported-panel">
+        <div class="imported-header">
+          <h4>Studio Regionów Drop Map (Rysowanie, Przesuwanie i Zmiana Kształtu)</h4>
+          <div class="mode-pills">
+            <button type="button" class="btn btn-ghost mode-pill active" id="modeDrawBtn" onclick="setAdminZoneMode('draw')">1. Rysuj nowy kształt</button>
+            <button type="button" class="btn btn-ghost mode-pill" id="modeEditBtn" onclick="setAdminZoneMode('edit')">2. Edytuj / Zaznacz region</button>
+          </div>
+        </div>
+        <p class="imported-sub" style="margin-bottom:12px;">
+          W trybie <strong>Rysuj nowy kształt</strong> przeciągnij po mapie, aby utworzyć region o dokładnym rozmiarze. W trybie <strong>Edytuj / Zaznacz region</strong> kliknij region (np. #1), przeciągnij go albo złap <strong>8 uchwytów</strong> (narożniki i krawędzie), aby zmienić kształt i pomniejszyć/powiększyć.
+        </p>
+
+        <div class="admin-zone-studio">
+          <div class="drop-map-stage">
+            <img id="adminMapBgImg" src="Upiorna Wyspa z Neonowymi Granicami.png" alt="Podgląd mapy admina" crossorigin="anonymous" />
+            <canvas id="adminZoneCanvas"></canvas>
+          </div>
+
+          <div class="zone-inspector-card">
+            <div class="imported-header" style="margin-bottom:4px;">
+              <strong id="zoneInspectorTitle" style="font-family:'Montserrat',sans-serif;font-size:13px;">Nowy region (narysuj na mapie)</strong>
+              <span class="imported-sub" id="zoneInspectorIndex">—</span>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field" style="margin-bottom:0;"><label>Nazwa regionu</label><input class="inline-input" id="adminZoneLabel" placeholder="np. Tilted / Region #1" oninput="syncSelectedZoneFromInspector()" /></div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Kolor neonowy</label>
+                <select class="inline-input" id="adminZoneColor" onchange="syncSelectedZoneFromInspector()">
+                  <option value="#00f5ff">Neon Cyjan</option>
+                  <option value="#ff00aa">Neon Magenta</option>
+                  <option value="#39ff14">Neon Limonka</option>
+                  <option value="#ff6a00">Neon Pomarańcz</option>
+                  <option value="#ffe600">Neon Żółty</option>
+                  <option value="#bf00ff">Neon Fiolet</option>
+                  <option value="#ff1e42">Neon Czerwień</option>
+                  <option value="#00ff9d">Neon Mięta</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="coords-grid-4">
+              <div class="field" style="margin-bottom:0;"><label>X</label><input class="inline-input" id="adminZoneX" type="number" value="120" oninput="syncSelectedZoneFromInspector()" /></div>
+              <div class="field" style="margin-bottom:0;"><label>Y</label><input class="inline-input" id="adminZoneY" type="number" value="120" oninput="syncSelectedZoneFromInspector()" /></div>
+              <div class="field" style="margin-bottom:0;"><label>Szerokość</label><input class="inline-input" id="adminZoneW" type="number" min="20" value="220" oninput="syncSelectedZoneFromInspector()" /></div>
+              <div class="field" style="margin-bottom:0;"><label>Wysokość</label><input class="inline-input" id="adminZoneH" type="number" min="20" value="220" oninput="syncSelectedZoneFromInspector()" /></div>
+            </div>
+
+            <div class="btn-group">
+              <button type="button" class="btn btn-primary" onclick="saveSelectedZoneToSupabase()">Zapisz region w bazie</button>
+              <button type="button" class="btn btn-ghost" onclick="prepareNewDraftZone()">Wyczyść wybór</button>
+              <button type="button" class="btn btn-danger" id="deleteSelectedZoneBtn" onclick="deleteSelectedZone()">Usuń region</button>
+            </div>
+            <div class="feedback-msg" id="adminZonesFeedback"></div>
+
+            <div class="imported-header" style="margin-top:6px;margin-bottom:4px;">
+              <strong style="font-size:12px;">Regiony turnieju (kliknij, aby edytować)</strong>
+              <span class="imported-sub" id="adminZonesCountLabel">0</span>
+            </div>
+            <div class="imported-list" id="adminZonesList" style="max-height:280px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-signups-box">
+        <div class="imported-header">
+          <h4>Zapisani gracze w wybranym turnieju</h4>
+          <span class="imported-sub" id="adminSignupsCountLabel">0 zapisanych</span>
+        </div>
+        <div class="form-row-3">
+          <input type="text" class="inline-input" id="adminAddSignupNick" placeholder="Nick gracza" />
+          <input type="text" class="inline-input" id="adminAddSignupContact" placeholder="Discord / Epic" />
+          <button class="btn btn-primary" onclick="adminAddSignup()">+ Dodaj gracza</button>
+        </div>
+        <div class="feedback-msg" id="adminSignupFeedback"></div>
+        <div class="imported-list" id="adminSignupsList"></div>
+      </div>
+
+      <div id="tournamentResultsAdminBox" style="display:none; margin-top:18px;">
+        <div class="imported-panel" style="margin-bottom:18px;">
+          <div class="imported-header">
+            <h4>Kody do Customów (Gry 1–10)</h4>
+            <div class="btn-group">
+              <button class="btn btn-primary" onclick="saveAllGameCodes()">Zapisz wszystkie kody</button>
+              <button class="btn btn-danger" onclick="startGameCode(0)">Ukryj aktywny kod</button>
+            </div>
+          </div>
+          <div class="games-codes-grid" id="adminGameCodesGrid"></div>
+          <div class="feedback-msg" id="gameCodesAdminFeedback"></div>
+        </div>
+
+        <div class="admin-grid">
+          <div class="box-panel">
+            <h4>Import FN-Tools (CSV/JSON)</h4>
+            <div class="field"><label>ID meczu</label><input type="text" id="fnMatchId" value="velox-match-1" /></div>
+            <div class="field"><input type="file" id="fnFileInput" accept=".json,.csv,.txt" onchange="handleFnFile(event)" /></div>
+            <div class="field"><textarea id="fnRawInput" placeholder="VELOX MRXavas_, 1, 8"></textarea></div>
+            <button class="btn btn-primary" style="width:100%;" onclick="importFromFnTools()">Przelicz i wyślij</button>
+            <div class="feedback-msg" id="fnFeedback"></div>
+          </div>
+          <div class="box-panel">
+            <h4>Dodaj pojedynczego gracza</h4>
+            <div class="field"><label>ID meczu</label><input type="text" id="singleMatchId" value="velox-match-1" /></div>
+            <div class="field"><label>Nick</label><input type="text" id="singleNick" placeholder="np. VELOX MRXavas_" /></div>
+            <div class="form-row-2">
+              <div class="field"><label>Miejsce</label><input type="number" id="singlePlace" min="1" max="100" value="1" /></div>
+              <div class="field"><label>Kille</label><input type="number" id="singleKills" min="0" max="99" value="5" /></div>
+            </div>
+            <button class="btn btn-primary" style="width:100%;" onclick="submitSingleEntry()">Zapisz wynik</button>
+            <div class="feedback-msg" id="singleFeedback"></div>
+          </div>
+        </div>
+
+        <div class="imported-panel">
+          <div class="imported-header">
+            <h4>Wstawione mecze / paczki</h4>
+            <button class="btn btn-danger" onclick="clearAllLeaderboardEntries()">Wyczyść wyniki turnieju</button>
+          </div>
+          <div class="imported-list" id="importedBatchesList"></div>
+          <div class="feedback-msg" id="manageFeedback"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="lobbyView">
+      <section class="hero">
+        <div class="hero-eyebrow">Official Multi-Tournament Hub</div>
+        <h1>VELOX <span>TOURNAMENT LOBBY</span></h1>
+        <p>Każdy turniej ma własną mapę i regiony ustalone przez admina. Zapisz się, wejdź do turnieju i kliknij region na Drop Map, aby zgłosić swój nick.</p>
+      </section>
+      <div class="scoring-header">
+        <div class="section-tag">Zaplanowane Turnieje</div>
+        <div class="btn-group">
+          <button class="btn btn-ghost" onclick="syncFromSupabase(true)">Odśwież z bazy ↻</button>
+          <button class="btn btn-ghost" onclick="toggleDrawer('rulesDrawer')">Punktacja i kalkulator ▼</button>
+        </div>
+      </div>
+      <section class="tournaments-grid" id="tournamentsGrid"></section>
+    </div>
+
+    <div id="tournamentDetailView" style="display:none;">
+      <section class="hero">
+        <div class="hero-eyebrow" id="detailDateEyebrow">Data turnieju</div>
+        <h1 id="detailTitle">VELOX CUP <span>LEADERBOARD</span></h1>
+        <p id="detailDesc"></p>
+      </section>
+
+      <section class="drop-map-section">
+        <div class="prizes-header">
+          <div class="section-tag">Drop Map — Kliknij region ustalony przez admina</div>
+          <span class="imported-sub" id="dropMapZoneInfo">Wybierz region na mapie</span>
+        </div>
+        <div class="drop-map-layout">
+          <div class="drop-map-stage">
+            <img id="dropMapBgImg" src="Upiorna Wyspa z Neonowymi Granicami.png" alt="Mapa turnieju" crossorigin="anonymous" />
+            <canvas id="dropOverlayCanvas"></canvas>
+          </div>
+          <div class="drop-sidebar">
+            <div class="field" style="margin-bottom:0;">
+              <label for="dropNickInput">Twój nick z FN</label>
+              <input type="text" id="dropNickInput" maxlength="32" placeholder="np. MRXavas_" />
+            </div>
+            <button class="btn btn-primary" onclick="submitDropClaim()">Zgłoś lądowanie na wybrany region</button>
+            <div class="feedback-msg" id="dropClaimFeedback" style="min-height:14px;"></div>
+            <div class="drop-zones-list" id="dropZonesSidebarList"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="code-banner">
+        <div class="section-tag">Odbierz kod do aktywnego customa</div>
+        <div class="code-banner-row">
+          <input type="text" class="inline-input" id="verifyCodeNick" placeholder="Twój dokładny nick z FN..." style="max-width:300px;" />
+          <button class="btn btn-primary" onclick="checkActiveGameCode(true)">Sprawdź / Odbierz kod</button>
+        </div>
+        <div id="codeRevealContainer"></div>
+        <div class="feedback-msg" id="codeVerifyFeedback"></div>
+      </section>
+
+      <section class="prizes-section">
+        <div class="prizes-header">
+          <div class="section-tag">Nagrody i Przywileje Turnieju</div>
+          <div class="live-counter-box"><span>Zapisani gracze:</span><span class="live-counter-num" id="detailSignupCount">0</span></div>
+        </div>
+        <div class="prizes-grid" id="detailPrizesGrid"></div>
+      </section>
+
+      <div class="scoring-header">
+        <div class="section-tag">System Punktacji Turniejowej</div>
+        <button class="btn btn-ghost" onclick="toggleDrawer('rulesDrawer')">Szczegóły progów i kalkulator ▼</button>
+      </div>
+      <section class="scoring-grid" id="detailScoringGrid"></section>
+      <section class="podium-grid" id="podiumSection" style="display:none;"></section>
+
+      <div class="controls">
+        <div class="search-wrap"><input type="text" id="searchInput" class="search-box" placeholder="Szukaj zawodnika..." oninput="renderLeaderboard()" /></div>
+        <div class="btn-group">
+          <button class="btn btn-ghost" id="demoToggleBtn" onclick="togglePreviewMode()">Podgląd tabeli (Demo)</button>
+          <button class="btn btn-primary" onclick="loadLeaderboard()">Odśwież wyniki</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Pozycja</th><th>Zawodnik</th><th>Suma Punktów</th><th>Eliminacje</th><th>Winy</th><th>Mecze</th><th>Śr. PKT / Mecz</th></tr>
+            </thead>
+            <tbody id="tbody"><tr><td colspan="7"><div class="empty-state"><h3>Ładowanie tabeli...</h3></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer" id="rulesDrawer">
+      <div class="rules-grid">
+        <div>
+          <div class="section-tag" style="margin-bottom:12px;">Aktywne progi placementu i bonusy</div>
+          <div class="tier-list" id="activeScoringRulesList"></div>
+        </div>
+        <div class="box-panel">
+          <h4>Kalkulator punktów za mecz</h4>
+          <div class="form-row-2">
+            <div class="field"><label>Miejsce (#1 - #100)</label><input type="number" id="simPlace" min="1" max="100" value="1" oninput="updateSimulator()" /></div>
+            <div class="field"><label>Kille</label><input type="number" id="simKills" min="0" max="99" value="6" oninput="updateSimulator()" /></div>
+          </div>
+          <div class="sim-result" id="simResult">Wynik meczu: 0 PKT</div>
+          <div class="sim-breakdown" id="simBreakdown"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">Powered by <span>VELOX ESPORTS</span> • Lobby Turniejowe, Drop Map & System Rankingowy</footer>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://niffodtcbgzkiaaigivk.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_WsKsv8EME5qwzdR1n4fzhg_hx7awjtO';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const ADMIN_USER = 'admin123';
+    const ADMIN_PASS = '654321';
+    const STORAGE_KEY = 'velox_hub_cache_v8';
+    const MAP_SIZE = 1024;
+    const FALLBACK_MAP = 'Upiorna Wyspa z Neonowymi Granicami.png';
+    const NEON_PALETTE = ['#00f5ff', '#ff00aa', '#39ff14', '#ff6a00', '#ffe600', '#bf00ff', '#ff1e42', '#00ff9d'];
+
+    const DEFAULT_PRIZE_TIERS = [
+      { from: 1, to: 1, reward: '50 zł', desc: 'Główna nagroda za 1. miejsce.' },
+      { from: 2, to: 2, reward: '30 zł', desc: 'Nagroda za 2. miejsce.' },
+      { from: 3, to: 3, reward: '20 zł', desc: 'Nagroda za 3. miejsce.' },
+      { from: 4, to: 100, reward: 'Ranga DC', desc: 'Ranga za udział.' }
+    ];
+    const DEFAULT_SCORING = {
+      winBonus: 9,
+      killPoints: 1,
+      tiers: [{ from: 2, to: 5, pointsPerStep: 4 }, { from: 6, to: 25, pointsPerStep: 2 }]
+    };
+    const DEMO_PLAYERS = [
+      { nickname: 'VELOX MRXavas_', points: 166, kills: 21, wins: 1, matches: 3 },
+      { nickname: 'QUAX Kapi', points: 138, kills: 18, wins: 0, matches: 3 },
+      { nickname: 'VEXO Szczupak', points: 133, kills: 16, wins: 1, matches: 3 }
+    ];
+
+    let tournaments = [];
+    let signupsMap = {};
+    let zonesByTour = {};
+    let dropClaims = [];
+    let activeTournamentId = null;
+    let selectedZoneId = null;
+    let adminSelectedZoneId = null;
+    let adminZoneMode = 'draw'; // 'draw' | 'edit'
+    let adminDraftZone = null; // { label, color, x, y, w, h }
+    let adminInteraction = null; // { type: 'draw' | 'move' | 'resize', handle, startX, startY, orig }
+    let cachedClientIp = null;
+    let adminDraftCodes = {};
+    let activeAdminGameNum = 0;
+    let livePlayers = [];
+    let rawEntries = [];
+    let playerGamesMap = new Map();
+    let previewMode = false;
+    let isAdminLoggedIn = false;
+
+    const dropImg = document.getElementById('dropMapBgImg');
+    const dropCanvas = document.getElementById('dropOverlayCanvas');
+    const dropCtx = dropCanvas.getContext('2d');
+    dropCanvas.width = MAP_SIZE;
+    dropCanvas.height = MAP_SIZE;
+
+    const adminImg = document.getElementById('adminMapBgImg');
+    const adminCanvas = document.getElementById('adminZoneCanvas');
+    const adminCtx = adminCanvas.getContext('2d');
+    adminCanvas.width = MAP_SIZE;
+    adminCanvas.height = MAP_SIZE;
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    const hexToRgba = (hex, a) => {
+      const c = String(hex || '#00f5ff').replace('#', '');
+      return `rgba(${parseInt(c.slice(0,2),16)||0},${parseInt(c.slice(2,4),16)||245},${parseInt(c.slice(4,6),16)||255},${a})`;
+    };
+    const setFb = (id, msg, ok = true) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = `feedback-msg ${ok ? 'feedback-ok' : 'feedback-err'}`;
+      el.textContent = msg;
+    };
+
+    function getAdminTourId() {
+      return document.getElementById('editTourSelect')?.value || activeTournamentId || tournaments[0]?.id || null;
+    }
+
+    function normalizeTournament(raw) {
+      const sc = raw.scoring || DEFAULT_SCORING;
+      return {
+        id: String(raw.id),
+        name: raw.name || 'VELOX CUP',
+        date: raw.date || 'Termin wkrótce',
+        description: raw.description || '',
+        mapUrl: raw.map_url || raw.mapUrl || '',
+        regOpen: Boolean(raw.reg_open ?? true),
+        capacity: Number(raw.capacity) || 0,
+        prizeTiers: Array.isArray(raw.prize_tiers) && raw.prize_tiers.length ? raw.prize_tiers : DEFAULT_PRIZE_TIERS,
+        scoring: {
+          winBonus: Number(sc.winBonus ?? 9),
+          killPoints: Number(sc.killPoints ?? 1),
+          tiers: Array.isArray(sc.tiers) ? sc.tiers : DEFAULT_SCORING.tiers
+        }
+      };
+    }
+
+    function encodeContact(contact, ip, byAdmin) {
+      const clean = (contact || '').trim();
+      const tag = byAdmin ? '[ADMIN]' : `[IP:${ip || 'brak'}]`;
+      return clean ? `${clean} ${tag}` : tag;
+    }
+    function decodeContact(raw) {
+      const s = String(raw || '');
+      const addedByAdmin = s.includes('[ADMIN]');
+      const m = s.match(/\[IP:([^\]]+)\]/);
+      return { cleanContact: s.replace(/\[ADMIN\]|\[USER\]|\[IP:[^\]]+\]/g, '').trim(), ip: addedByAdmin ? 'ADMIN' : (m ? m[1].trim() : 'brak'), addedByAdmin };
+    }
+    async function fetchClientIp() {
+      if (cachedClientIp) return cachedClientIp;
+      try { const d = await (await fetch('https://api.ipify.org?format=json')).json(); if (d?.ip) cachedClientIp = d.ip; } catch {}
+      return cachedClientIp || 'brak';
+    }
+
+    function spawnParticles() {
+      const c = document.getElementById('particlesContainer');
+      for (let i = 0; i < 18; i++) {
+        const p = document.createElement('span');
+        p.className = 'particle';
+        p.style.left = `${Math.random() * 100}%`;
+        p.style.animationDuration = `${8 + Math.random() * 10}s`;
+        p.style.animationDelay = `${Math.random() * 8}s`;
+        const s = 2 + Math.random() * 3;
+        p.style.width = `${s}px`; p.style.height = `${s}px`;
+        c.appendChild(p);
+      }
+    }
+
+    function addPrizeTierRow(id, d = { from: 1, to: 3, reward: '100 zł', desc: '' }) {
+      const el = document.getElementById(id); if (!el) return;
+      const r = document.createElement('div'); r.className = 'tier-editor-row prize-row';
+      r.innerHTML = `<input type="number" class="inline-input p-from" value="${d.from}" /><input type="number" class="inline-input p-to" value="${d.to}" /><input type="text" class="inline-input p-reward" value="${esc(d.reward)}" /><input type="text" class="inline-input p-desc" value="${esc(d.desc)}" /><button type="button" class="btn btn-danger" onclick="this.parentElement.remove()">✕</button>`;
+      el.appendChild(r);
+    }
+    function addScoreTierRow(id, d = { from: 2, to: 5, pointsPerStep: 4 }) {
+      const el = document.getElementById(id); if (!el) return;
+      const r = document.createElement('div'); r.className = 'tier-editor-row';
+      r.innerHTML = `<input type="number" class="inline-input s-from" value="${d.from}" /><input type="number" class="inline-input s-to" value="${d.to}" /><input type="number" class="inline-input s-pts" step="0.5" value="${d.pointsPerStep}" /><button type="button" class="btn btn-danger" onclick="this.parentElement.remove()">✕</button>`;
+      el.appendChild(r);
+    }
+    const readPrizeTiers = id => Array.from(document.getElementById(id)?.querySelectorAll('.prize-row') || []).map(r => ({ from: +r.querySelector('.p-from').value || 1, to: +r.querySelector('.p-to').value || 1, reward: r.querySelector('.p-reward').value.trim(), desc: r.querySelector('.p-desc').value.trim() })).filter(x => x.reward);
+    const readScoreTiers = id => Array.from(document.getElementById(id)?.querySelectorAll('.tier-editor-row:not(.prize-row)') || []).map(r => ({ from: +r.querySelector('.s-from').value || 2, to: +r.querySelector('.s-to').value || 5, pointsPerStep: +r.querySelector('.s-pts').value || 0 }));
+
+    function initBuilders() {
+      const p = document.getElementById('newPrizeTiersList'), s = document.getElementById('newScoreTiersList');
+      p.innerHTML = ''; s.innerHTML = '';
+      DEFAULT_PRIZE_TIERS.forEach(t => addPrizeTierRow('newPrizeTiersList', t));
+      DEFAULT_SCORING.tiers.forEach(t => addScoreTierRow('newScoreTiersList', t));
+    }
+
+    function openGateLoginForm() { document.getElementById('gateLoginForm').classList.add('open'); }
+    function skipGateToLobby() { isAdminLoggedIn = false; document.getElementById('gateOverlay').classList.add('hidden'); renderLobby(); renderRulesDrawerContent(); updateSimulator(); }
+    function submitGateLogin() {
+      const l = document.getElementById('gateLogin').value.trim(), p = document.getElementById('gatePassword').value.trim();
+      if (l === ADMIN_USER && p === ADMIN_PASS) {
+        isAdminLoggedIn = true;
+        document.getElementById('gateOverlay').classList.add('hidden');
+        ['adminBarBtn', 'resetAllBarBtn', 'logoutBarBtn'].forEach(id => document.getElementById(id).style.display = 'inline-block');
+        document.getElementById('adminDrawer').classList.add('open');
+        populateTournamentEditorSelect();
+        onAdminTournamentChange();
+        if (activeTournamentId) { document.getElementById('tournamentResultsAdminBox').style.display = 'block'; renderAdminGameCodesPanel(); }
+        renderDropMap();
+        renderDropSidebar();
+      } else setFb('gateFeedback', 'Nieprawidłowy login lub hasło.', false);
+    }
+    function logoutAdmin() { isAdminLoggedIn = false; ['adminBarBtn', 'resetAllBarBtn', 'logoutBarBtn'].forEach(id => document.getElementById(id).style.display = 'none'); document.getElementById('adminDrawer').classList.remove('open'); document.getElementById('gateOverlay').classList.remove('hidden'); }
+
+    async function syncFromSupabase(showMsg = false) {
+      const st = document.getElementById('statusText');
+      const { data: tData, error: tErr } = await supabase.from('tournaments').select('*').order('created_at', { ascending: true });
+      if (tErr) { st.textContent = `Błąd: ${tErr.message}`; }
+      else { tournaments = (tData || []).map(normalizeTournament); st.textContent = showMsg ? 'Zsynchronizowano • VELOX' : 'Supabase Live • VELOX'; }
+
+      const { data: rData } = await supabase.from('tournament_registrations').select('*').order('created_at', { ascending: true });
+      signupsMap = {};
+      for (const row of (rData || [])) {
+        const meta = decodeContact(row.contact);
+        (signupsMap[row.tournament_id] ??= []).push({ id: row.id, nickname: row.nickname, contact: meta.cleanContact, ip: meta.ip, addedByAdmin: meta.addedByAdmin });
+      }
+
+      const { data: zData } = await supabase.from('tournament_drop_zones').select('*').order('created_at', { ascending: true });
+      zonesByTour = {};
+      for (const z of (zData || [])) (zonesByTour[z.tournament_id] ??= []).push(z);
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ tournaments, signupsMap, zonesByTour }));
+      renderLobby();
+      populateTournamentEditorSelect();
+      onAdminTournamentChange(true);
+      if (activeTournamentId) {
+        const curTour = tournaments.find(t => t.id === activeTournamentId);
+        if (curTour) dropImg.src = curTour.mapUrl || FALLBACK_MAP;
+        await loadDropClaims();
+        await loadLeaderboard();
+      }
+    }
+
+    function populateTournamentEditorSelect() {
+      const sel = document.getElementById('editTourSelect'); if (!sel) return;
+      const prev = activeTournamentId || sel.value;
+      sel.innerHTML = tournaments.map(t => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.date)})</option>`).join('');
+      if (prev && tournaments.some(t => t.id === prev)) sel.value = prev;
+      loadTournamentIntoEditor();
+    }
+
+    function onAdminTournamentChange(keepSelection = false) {
+      loadTournamentIntoEditor();
+      renderAdminSignupsManager();
+      const tourId = getAdminTourId();
+      const tour = tournaments.find(t => t.id === tourId);
+      if (tour) adminImg.src = tour.mapUrl || FALLBACK_MAP;
+      const zones = zonesByTour[tourId] || [];
+      if (!keepSelection || !zones.some(z => z.id === adminSelectedZoneId)) {
+        adminSelectedZoneId = zones[0]?.id || null;
+        adminDraftZone = null;
+      }
+      loadZoneIntoInspector();
+      renderAdminZonesList();
+      renderAdminZoneCanvas();
+    }
+
+    function loadTournamentIntoEditor() {
+      const tour = tournaments.find(t => t.id === document.getElementById('editTourSelect')?.value) || tournaments[0];
+      if (!tour) return;
+      document.getElementById('editTourName').value = tour.name;
+      document.getElementById('editTourDate').value = tour.date;
+      document.getElementById('editTourCap').value = tour.capacity;
+      document.getElementById('editTourDesc').value = tour.description;
+      document.getElementById('editTourRegOpen').checked = tour.regOpen;
+      document.getElementById('editScoreWinBonus').value = tour.scoring.winBonus;
+      document.getElementById('editScoreKillPts').value = tour.scoring.killPoints;
+      const p = document.getElementById('editPrizeTiersList'), s = document.getElementById('editScoreTiersList');
+      p.innerHTML = ''; s.innerHTML = '';
+      tour.prizeTiers.forEach(t => addPrizeTierRow('editPrizeTiersList', t));
+      tour.scoring.tiers.forEach(t => addScoreTierRow('editScoreTiersList', t));
+    }
+
+    async function uploadTournamentMap() {
+      if (!isAdminLoggedIn) return setFb('adminMapFeedback', 'Tylko admin może wysyłać mapę.', false);
+      const tourId = getAdminTourId();
+      const file = document.getElementById('adminMapFileInput')?.files?.[0];
+      if (!tourId) return setFb('adminMapFeedback', 'Wybierz turniej.', false);
+      if (!file) return setFb('adminMapFeedback', 'Wybierz plik mapy (PNG/JPG/WEBP).', false);
+
+      const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = `${tourId}/map.${ext}`;
+      const { error: upErr } = await supabase.storage.from('maps').upload(path, file, { upsert: true, contentType: file.type });
+      if (upErr) return setFb('adminMapFeedback', `Błąd uploadu: ${upErr.message}`, false);
+
+      const { data: pub } = supabase.storage.from('maps').getPublicUrl(path);
+      const publicUrl = `${pub.publicUrl}?v=${Date.now()}`;
+      const { error: dbErr } = await supabase.from('tournaments').update({ map_url: publicUrl }).eq('id', tourId);
+      if (dbErr) return setFb('adminMapFeedback', `Błąd zapisu URL: ${dbErr.message}`, false);
+
+      setFb('adminMapFeedback', 'Zapisano mapę dla turnieju.');
+      await syncFromSupabase();
+      adminImg.src = publicUrl;
+      if (activeTournamentId === tourId) dropImg.src = publicUrl;
+    }
+
+    async function createTournament() {
+      const name = document.getElementById('newTourName').value.trim();
+      if (!name) return setFb('tourAdminFeedback', 'Podaj nazwę turnieju.', false);
+      const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+      const { error } = await supabase.from('tournaments').insert([{
+        id, name,
+        date: document.getElementById('newTourDate').value.trim() || 'Termin wkrótce',
+        description: document.getElementById('newTourDesc').value.trim(),
+        map_url: '',
+        capacity: +document.getElementById('newTourCap').value || 0,
+        reg_open: document.getElementById('newTourRegOpen').checked,
+        prize_tiers: readPrizeTiers('newPrizeTiersList'),
+        scoring: { winBonus: +document.getElementById('newScoreWinBonus').value || 9, killPoints: +document.getElementById('newScoreKillPts').value || 1, tiers: readScoreTiers('newScoreTiersList') }
+      }]);
+      if (error) return setFb('tourAdminFeedback', `Błąd Supabase: ${error.message}`, false);
+      setFb('tourAdminFeedback', `Utworzono "${name}".`);
+      await syncFromSupabase();
+    }
+
+    async function saveTournamentEdits() {
+      const id = document.getElementById('editTourSelect').value;
+      const { error } = await supabase.from('tournaments').update({
+        name: document.getElementById('editTourName').value.trim(),
+        date: document.getElementById('editTourDate').value.trim(),
+        capacity: +document.getElementById('editTourCap').value || 0,
+        description: document.getElementById('editTourDesc').value.trim(),
+        reg_open: document.getElementById('editTourRegOpen').checked,
+        prize_tiers: readPrizeTiers('editPrizeTiersList'),
+        scoring: { winBonus: +document.getElementById('editScoreWinBonus').value || 9, killPoints: +document.getElementById('editScoreKillPts').value || 1, tiers: readScoreTiers('editScoreTiersList') }
+      }).eq('id', id);
+      if (error) return setFb('editTourFeedback', `Błąd: ${error.message}`, false);
+      setFb('editTourFeedback', 'Zapisano zmiany.');
+      await syncFromSupabase();
+    }
+
+    async function deleteSelectedTournament() {
+      const id = document.getElementById('editTourSelect').value;
+      await supabase.from('tournaments').delete().eq('id', id);
+      await syncFromSupabase();
+    }
+
+    /* ================= STUDIO EDYCJI KSZTAŁTÓW REGIONÓW (ADMIN) ================= */
+    function setAdminZoneMode(mode) {
+      adminZoneMode = mode;
+      document.getElementById('modeDrawBtn').classList.toggle('active', mode === 'draw');
+      document.getElementById('modeEditBtn').classList.toggle('active', mode === 'edit');
+      adminCanvas.style.cursor = mode === 'draw' ? 'crosshair' : 'grab';
+      renderAdminZoneCanvas();
+    }
+
+    function selectAdminZone(zoneId) {
+      adminSelectedZoneId = zoneId;
+      adminDraftZone = null;
+      setAdminZoneMode('edit');
+      loadZoneIntoInspector();
+      renderAdminZonesList();
+      renderAdminZoneCanvas();
+    }
+
+    function prepareNewDraftZone() {
+      const tourId = getAdminTourId();
+      const idx = (zonesByTour[tourId] || []).length + 1;
+      adminSelectedZoneId = null;
+      adminDraftZone = {
+        label: `Region #${idx}`,
+        color: NEON_PALETTE[(idx - 1) % NEON_PALETTE.length],
+        x: 160, y: 160, w: 220, h: 180
+      };
+      setAdminZoneMode('draw');
+      loadZoneIntoInspector();
+      renderAdminZonesList();
+      renderAdminZoneCanvas();
+    }
+
+    function loadZoneIntoInspector() {
+      const tourId = getAdminTourId();
+      const zones = zonesByTour[tourId] || [];
+      const idx = zones.findIndex(z => z.id === adminSelectedZoneId);
+      const z = idx >= 0 ? zones[idx] : adminDraftZone;
+      if (!z) {
+        document.getElementById('zoneInspectorTitle').textContent = 'Nowy region (przeciągnij na mapie)';
+        document.getElementById('zoneInspectorIndex').textContent = 'Szkic';
+        return;
+      }
+      document.getElementById('zoneInspectorTitle').textContent = idx >= 0 ? `Edycja: ${z.label}` : 'Nowy kształt (jeszcze nie zapisany)';
+      document.getElementById('zoneInspectorIndex').textContent = idx >= 0 ? `Region #${idx + 1}` : 'Szkic';
+      document.getElementById('adminZoneLabel').value = z.label || '';
+      document.getElementById('adminZoneColor').value = z.color || NEON_PALETTE[0];
+      document.getElementById('adminZoneX').value = Math.round(z.x);
+      document.getElementById('adminZoneY').value = Math.round(z.y);
+      document.getElementById('adminZoneW').value = Math.round(z.w);
+      document.getElementById('adminZoneH').value = Math.round(z.h);
+      document.getElementById('deleteSelectedZoneBtn').style.display = idx >= 0 ? 'inline-block' : 'none';
+    }
+
+    function syncSelectedZoneFromInspector() {
+      const tourId = getAdminTourId();
+      const zones = zonesByTour[tourId] || [];
+      const label = document.getElementById('adminZoneLabel').value;
+      const color = document.getElementById('adminZoneColor').value;
+      const x = Math.max(0, Math.min(MAP_SIZE - 20, Number(document.getElementById('adminZoneX').value) || 0));
+      const y = Math.max(0, Math.min(MAP_SIZE - 20, Number(document.getElementById('adminZoneY').value) || 0));
+      const w = Math.max(20, Math.min(MAP_SIZE - x, Number(document.getElementById('adminZoneW').value) || 20));
+      const h = Math.max(20, Math.min(MAP_SIZE - y, Number(document.getElementById('adminZoneH').value) || 20));
+
+      const target = zones.find(z => z.id === adminSelectedZoneId);
+      if (target) {
+        target.label = label;
+        target.color = color;
+        target.x = x; target.y = y; target.w = w; target.h = h;
+        target.cx = x + w / 2; target.cy = y + h / 2;
+      } else {
+        adminDraftZone = { label: label || 'Nowy region', color, x, y, w, h };
+      }
+      renderAdminZoneCanvas();
+    }
+
+    async function saveSelectedZoneToSupabase() {
+      if (!isAdminLoggedIn) return setFb('adminZonesFeedback', 'Tylko admin może zapisywać regiony.', false);
+      const tourId = getAdminTourId();
+      if (!tourId) return setFb('adminZonesFeedback', 'Wybierz turniej.', false);
+      const zones = zonesByTour[tourId] || [];
+      const label = document.getElementById('adminZoneLabel').value.trim() || `Region #${zones.length + 1}`;
+      const color = document.getElementById('adminZoneColor').value || NEON_PALETTE[0];
+      const x = Math.max(0, Math.min(MAP_SIZE - 20, Number(document.getElementById('adminZoneX').value) || 0));
+      const y = Math.max(0, Math.min(MAP_SIZE - 20, Number(document.getElementById('adminZoneY').value) || 0));
+      const w = Math.max(20, Math.min(MAP_SIZE - x, Number(document.getElementById('adminZoneW').value) || 100));
+      const h = Math.max(20, Math.min(MAP_SIZE - y, Number(document.getElementById('adminZoneH').value) || 100));
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+
+      const existing = zones.find(z => z.id === adminSelectedZoneId);
+      if (existing) {
+        const { error } = await supabase.from('tournament_drop_zones').update({ label, color, x, y, w, h, cx, cy }).eq('id', existing.id);
+        if (error) return setFb('adminZonesFeedback', `Błąd zapisu: ${error.message}`, false);
+        setFb('adminZonesFeedback', `Zapisano kształt "${label}".`);
+      } else {
+        const id = `${tourId}_z_${Date.now().toString(36)}`;
+        const { error } = await supabase.from('tournament_drop_zones').insert([{ id, tournament_id: tourId, label, color, x, y, w, h, cx, cy, mask_url: '' }]);
+        if (error) return setFb('adminZonesFeedback', `Błąd zapisu: ${error.message}`, false);
+        adminSelectedZoneId = id;
+        adminDraftZone = null;
+        setFb('adminZonesFeedback', `Dodano region "${label}".`);
+      }
+      await syncFromSupabase(false);
+    }
+
+    async function deleteSelectedZone() {
+      if (!isAdminLoggedIn || !adminSelectedZoneId) return;
+      const { error } = await supabase.from('tournament_drop_zones').delete().eq('id', adminSelectedZoneId);
+      if (error) return setFb('adminZonesFeedback', `Błąd usuwania: ${error.message}`, false);
+      adminSelectedZoneId = null;
+      adminDraftZone = null;
+      setFb('adminZonesFeedback', 'Usunięto region.');
+      await syncFromSupabase(false);
+    }
+
+    function renderAdminZonesList() {
+      const tourId = getAdminTourId();
+      const el = document.getElementById('adminZonesList'); if (!el) return;
+      const list = zonesByTour[tourId] || [];
+      document.getElementById('adminZonesCountLabel').textContent = `${list.length} regionów`;
+      el.innerHTML = list.map((z, i) => `
+        <div class="zone-list-item ${z.id === adminSelectedZoneId ? 'active' : ''}" onclick="selectAdminZone('${esc(z.id)}')">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="zone-swatch" style="background:${esc(z.color)};box-shadow:0 0 8px ${esc(z.color)};"></span>
+            <div>
+              <div class="imported-name">#${i + 1} ${esc(z.label)}</div>
+              <div class="imported-sub">${Math.round(z.w)}×${Math.round(z.h)} px (X:${Math.round(z.x)}, Y:${Math.round(z.y)})</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost" style="padding:5px 9px;font-size:10px;" onclick="event.stopPropagation();selectAdminZone('${esc(z.id)}')">Edytuj</button>
+        </div>
+      `).join('') || '<div class="imported-sub">Brak regionów. Przeciągnij po mapie w trybie „Rysuj nowy kształt”.</div>';
+    }
+
+    function getResizeHandles(z) {
+      return [
+        { name: 'nw', x: z.x, y: z.y },
+        { name: 'n',  x: z.x + z.w / 2, y: z.y },
+        { name: 'ne', x: z.x + z.w, y: z.y },
+        { name: 'e',  x: z.x + z.w, y: z.y + z.h / 2 },
+        { name: 'se', x: z.x + z.w, y: z.y + z.h },
+        { name: 's',  x: z.x + z.w / 2, y: z.y + z.h },
+        { name: 'sw', x: z.x, y: z.y + z.h },
+        { name: 'w',  x: z.x, y: z.y + z.h / 2 }
+      ];
+    }
+
+    function hitHandle(z, px, py, radius = 20) {
+      if (!z) return null;
+      for (const h of getResizeHandles(z)) {
+        if (Math.abs(px - h.x) <= radius && Math.abs(py - h.y) <= radius) return h.name;
+      }
+      return null;
+    }
+
+    function renderAdminZoneCanvas() {
+      adminCtx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+      const tourId = getAdminTourId();
+      if (!tourId) return;
+      const zones = zonesByTour[tourId] || [];
+
+      zones.forEach((z, i) => {
+        const col = z.color || NEON_PALETTE[i % NEON_PALETTE.length];
+        const isSel = z.id === adminSelectedZoneId;
+        adminCtx.fillStyle = hexToRgba(col, isSel ? 0.36 : 0.22);
+        adminCtx.fillRect(z.x, z.y, z.w, z.h);
+        adminCtx.lineWidth = isSel ? 5 : 3;
+        adminCtx.strokeStyle = isSel ? '#ffffff' : col;
+        adminCtx.strokeRect(z.x, z.y, z.w, z.h);
+
+        const label = `#${i + 1} ${z.label}`;
+        adminCtx.font = '800 15px Montserrat, sans-serif';
+        adminCtx.textAlign = 'center';
+        const tw = adminCtx.measureText(label).width + 16;
+        adminCtx.fillStyle = 'rgba(5,5,12,0.9)';
+        adminCtx.fillRect(z.x + z.w / 2 - tw / 2, z.y + z.h / 2 - 14, tw, 28);
+        adminCtx.fillStyle = '#fff';
+        adminCtx.fillText(label, z.x + z.w / 2, z.y + z.h / 2 + 5);
+
+        if (isSel) {
+          for (const h of getResizeHandles(z)) {
+            adminCtx.fillStyle = '#ffffff';
+            adminCtx.strokeStyle = col;
+            adminCtx.lineWidth = 3;
+            adminCtx.fillRect(h.x - 9, h.y - 9, 18, 18);
+            adminCtx.strokeRect(h.x - 9, h.y - 9, 18, 18);
+          }
+        }
+      });
+
+      if (adminDraftZone) {
+        const d = adminDraftZone;
+        adminCtx.save();
+        adminCtx.setLineDash([10, 6]);
+        adminCtx.fillStyle = hexToRgba(d.color, 0.28);
+        adminCtx.fillRect(d.x, d.y, d.w, d.h);
+        adminCtx.lineWidth = 4;
+        adminCtx.strokeStyle = '#ffffff';
+        adminCtx.strokeRect(d.x, d.y, d.w, d.h);
+        adminCtx.restore();
+      }
+    }
+
+    function canvasPoint(canvas, e) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(MAP_SIZE, ((e.clientX - r.left) / r.width) * MAP_SIZE)),
+        y: Math.max(0, Math.min(MAP_SIZE, ((e.clientY - r.top) / r.height) * MAP_SIZE))
+      };
+    }
+
+    adminCanvas.addEventListener('pointerdown', (e) => {
+      if (!isAdminLoggedIn) return;
+      const tourId = getAdminTourId();
+      if (!tourId) return;
+      const pt = canvasPoint(adminCanvas, e);
+      const zones = zonesByTour[tourId] || [];
+      const selected = zones.find(z => z.id === adminSelectedZoneId);
+
+      if (adminZoneMode === 'edit' && selected) {
+        const handle = hitHandle(selected, pt.x, pt.y);
+        if (handle) {
+          adminCanvas.setPointerCapture(e.pointerId);
+          adminInteraction = { type: 'resize', handle, startX: pt.x, startY: pt.y, orig: { ...selected } };
+          return;
+        }
+      }
+
+      const hit = [...zones].reverse().find(z => pt.x >= z.x && pt.x <= z.x + z.w && pt.y >= z.y && pt.y <= z.y + z.h);
+      if (hit && (adminZoneMode === 'edit' || !e.shiftKey)) {
+        adminSelectedZoneId = hit.id;
+        adminDraftZone = null;
+        setAdminZoneMode('edit');
+        loadZoneIntoInspector();
+        renderAdminZonesList();
+        adminCanvas.setPointerCapture(e.pointerId);
+        adminInteraction = { type: 'move', startX: pt.x, startY: pt.y, orig: { ...hit } };
+        renderAdminZoneCanvas();
+        return;
+      }
+
+      // Rysowanie nowego kształtu od zera
+      const color = document.getElementById('adminZoneColor').value || NEON_PALETTE[zones.length % NEON_PALETTE.length];
+      const label = document.getElementById('adminZoneLabel').value.trim() || `Region #${zones.length + 1}`;
+      adminSelectedZoneId = null;
+      adminDraftZone = { label, color, x: pt.x, y: pt.y, w: 0, h: 0 };
+      adminCanvas.setPointerCapture(e.pointerId);
+      adminInteraction = { type: 'draw', startX: pt.x, startY: pt.y };
+      renderAdminZoneCanvas();
+    });
+
+    adminCanvas.addEventListener('pointermove', (e) => {
+      if (!adminInteraction) return;
+      const pt = canvasPoint(adminCanvas, e);
+      const tourId = getAdminTourId();
+      const zones = zonesByTour[tourId] || [];
+      const target = zones.find(z => z.id === adminSelectedZoneId);
+
+      if (adminInteraction.type === 'draw' && adminDraftZone) {
+        adminDraftZone.x = Math.min(adminInteraction.startX, pt.x);
+        adminDraftZone.y = Math.min(adminInteraction.startY, pt.y);
+        adminDraftZone.w = Math.abs(pt.x - adminInteraction.startX);
+        adminDraftZone.h = Math.abs(pt.y - adminInteraction.startY);
+        document.getElementById('adminZoneX').value = Math.round(adminDraftZone.x);
+        document.getElementById('adminZoneY').value = Math.round(adminDraftZone.y);
+        document.getElementById('adminZoneW').value = Math.round(adminDraftZone.w);
+        document.getElementById('adminZoneH').value = Math.round(adminDraftZone.h);
+      } else if (adminInteraction.type === 'move' && target) {
+        const dx = pt.x - adminInteraction.startX;
+        const dy = pt.y - adminInteraction.startY;
+        target.x = Math.max(0, Math.min(MAP_SIZE - target.w, adminInteraction.orig.x + dx));
+        target.y = Math.max(0, Math.min(MAP_SIZE - target.h, adminInteraction.orig.y + dy));
+        target.cx = target.x + target.w / 2;
+        target.cy = target.y + target.h / 2;
+        loadZoneIntoInspector();
+      } else if (adminInteraction.type === 'resize' && target) {
+        const o = adminInteraction.orig;
+        let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+        const h = adminInteraction.handle;
+        if (h.includes('w')) x1 = Math.min(x2 - 24, pt.x);
+        if (h.includes('e')) x2 = Math.max(x1 + 24, pt.x);
+        if (h.includes('n')) y1 = Math.min(y2 - 24, pt.y);
+        if (h.includes('s')) y2 = Math.max(y1 + 24, pt.y);
+        target.x = Math.max(0, x1);
+        target.y = Math.max(0, y1);
+        target.w = Math.max(24, x2 - target.x);
+        target.h = Math.max(24, y2 - target.y);
+        target.cx = target.x + target.w / 2;
+        target.cy = target.y + target.h / 2;
+        loadZoneIntoInspector();
+      }
+      renderAdminZoneCanvas();
+    });
+
+    adminCanvas.addEventListener('pointerup', async (e) => {
+      if (!adminInteraction) return;
+      const mode = adminInteraction.type;
+      adminInteraction = null;
+      if (adminCanvas.hasPointerCapture(e.pointerId)) adminCanvas.releasePointerCapture(e.pointerId);
+
+      if (mode === 'draw' && adminDraftZone) {
+        if (adminDraftZone.w < 24 || adminDraftZone.h < 24) {
+          adminDraftZone = null;
+          renderAdminZoneCanvas();
+          return setFb('adminZonesFeedback', 'Przeciągnij szerzej (min. 24×24 px), aby utworzyć region.', false);
+        }
+        await saveSelectedZoneToSupabase();
+      } else if ((mode === 'move' || mode === 'resize') && adminSelectedZoneId) {
+        renderAdminZonesList();
+        await saveSelectedZoneToSupabase();
+      }
+    });
+
+    /* ================= ZAPISY, LOBBY, DROP MAP GRACZY, LEADERBOARD ================= */
+    async function registerForTournament(e, tournamentId) {
+      e.preventDefault();
+      const nick = document.getElementById(`signup-nick-${tournamentId}`).value.trim();
+      const contact = document.getElementById(`signup-contact-${tournamentId}`).value.trim();
+      if (!nick) return;
+      const ip = await fetchClientIp();
+      const { error } = await supabase.from('tournament_registrations').insert([{ tournament_id: tournamentId, nickname: nick, contact: encodeContact(contact, ip, false) }]);
+      setFb(`signup-msg-${tournamentId}`, error ? `Błąd: ${error.message}` : `Zapisano ${nick}.`, !error);
+      if (!error) await syncFromSupabase();
+    }
+
+    async function adminAddSignup() {
+      const tId = document.getElementById('editTourSelect').value;
+      const nick = document.getElementById('adminAddSignupNick').value.trim();
+      const contact = document.getElementById('adminAddSignupContact').value.trim();
+      if (!tId || !nick) return;
+      await supabase.from('tournament_registrations').insert([{ tournament_id: tId, nickname: nick, contact: encodeContact(contact, 'ADMIN', true) }]);
+      await syncFromSupabase();
+    }
+
+    async function adminRemoveSignup(id) {
+      await supabase.from('tournament_registrations').delete().eq('id', id);
+      await syncFromSupabase();
+    }
+
+    function renderAdminSignupsManager() {
+      const tId = getAdminTourId();
+      const list = signupsMap[tId] || [];
+      document.getElementById('adminSignupsCountLabel').textContent = `${list.length} zapisanych`;
+      const ipCounts = new Map();
+      for (const x of list) if (!x.addedByAdmin && x.ip && x.ip !== 'brak') ipCounts.set(x.ip, (ipCounts.get(x.ip) || 0) + 1);
+      document.getElementById('adminSignupsList').innerHTML = list.map(x => {
+        const dup = !x.addedByAdmin && x.ip && (ipCounts.get(x.ip) || 0) > 1;
+        return `<div class="admin-signup-item ${dup ? 'dup-ip' : ''}"><div class="imported-meta"><span class="imported-name">${esc(x.nickname)}</span><span class="imported-sub">${esc(x.contact || '')} • IP: ${esc(x.ip)}${dup ? '<span class="dup-tag">DUPLIKAT IP</span>' : ''}</span></div><button class="btn btn-danger" onclick="adminRemoveSignup(${x.id})">Usuń</button></div>`;
+      }).join('') || '<div class="imported-sub">Brak zapisanych.</div>';
+    }
+
+    function renderLobby() {
+      const grid = document.getElementById('tournamentsGrid');
+      grid.innerHTML = tournaments.map(t => {
+        const list = signupsMap[t.id] || [];
+        const zCount = (zonesByTour[t.id] || []).length;
+        return `
+          <div class="tournament-card">
+            <div>
+              <div class="t-top"><span class="t-date">📅 ${esc(t.date)}</span><span class="reg-badge ${t.regOpen ? 'reg-open' : 'reg-closed'}">${t.regOpen ? '● Zapisy otwarte' : '● Zapisy zamknięte'}</span></div>
+              <div class="t-title">${esc(t.name)}</div>
+              <div class="t-desc">${esc(t.description)} • Regiony admina: <strong>${zCount}</strong>${t.mapUrl ? ' • Mapa ustawiona' : ''}</div>
+              <div class="t-prizes-mini" style="margin-top:10px;">${t.prizeTiers.map(p => `<strong>TOP ${p.from}–${p.to}:</strong> ${esc(p.reward)}`).join(' • ')}</div>
+              <div class="signup-box">
+                <form class="signup-row" onsubmit="registerForTournament(event,'${esc(t.id)}')">
+                  <input class="inline-input" id="signup-nick-${esc(t.id)}" placeholder="Twój nick FN" />
+                  <input class="inline-input" id="signup-contact-${esc(t.id)}" placeholder="Discord / Epic" />
+                  <button class="btn btn-primary" style="padding:9px 12px;font-size:11px;">Zapisz się</button>
+                </form>
+                <div class="feedback-msg" id="signup-msg-${esc(t.id)}" style="margin-top:6px;min-height:14px;"></div>
+                <div class="signup-list-chips">${list.map(x => `<span class="signup-chip">${esc(x.nickname)}</span>`).join('')}</div>
+              </div>
+            </div>
+            <div class="t-footer">
+              <div class="live-counter-box"><span>Zapisani:</span><span class="live-counter-num">${t.capacity > 0 ? `${list.length} / ${t.capacity}` : list.length}</span></div>
+              <button class="btn btn-primary" onclick="openTournament('${esc(t.id)}')">Wejdź do turnieju →</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function openTournament(id) {
+      const tour = tournaments.find(t => t.id === id); if (!tour) return;
+      activeTournamentId = id;
+      const zones = zonesByTour[id] || [];
+      selectedZoneId = zones[0]?.id || null;
+      dropImg.src = tour.mapUrl || FALLBACK_MAP;
+      document.getElementById('lobbyView').style.display = 'none';
+      document.getElementById('tournamentDetailView').style.display = 'block';
+      document.getElementById('backToLobbyBtn').style.display = 'inline-block';
+      document.getElementById('headerBadge').textContent = tour.name;
+      document.getElementById('detailDateEyebrow').textContent = `📅 ${tour.date} • ${tour.regOpen ? 'Zapisy otwarte' : 'Zapisy zamknięte'}`;
+      document.getElementById('detailTitle').innerHTML = `${esc(tour.name)} <span>LEADERBOARD</span>`;
+      document.getElementById('detailDesc').textContent = tour.description || '';
+      const list = signupsMap[id] || [];
+      document.getElementById('detailSignupCount').textContent = tour.capacity > 0 ? `${list.length} / ${tour.capacity}` : `${list.length}`;
+      document.getElementById('detailPrizesGrid').innerHTML = tour.prizeTiers.map((p, i) => `<div class="prize-card ${i === 0 ? 'top1' : ''}"><div class="prize-place">TOP ${p.from}–${p.to}</div><div class="prize-value">${esc(p.reward)}</div><div class="prize-desc">${esc(p.desc)}</div></div>`).join('');
+      document.getElementById('detailScoringGrid').innerHTML = `
+        <div class="score-card"><div><div class="score-label">#1 Win</div><div class="score-title">Bonus</div></div><div class="score-val">+${tour.scoring.winBonus}</div></div>
+        ${tour.scoring.tiers.map(t => `<div class="score-card"><div><div class="score-label">#${t.to} – #${t.from}</div><div class="score-title">Za miejsce</div></div><div class="score-val">+${t.pointsPerStep}</div></div>`).join('')}
+        <div class="score-card"><div><div class="score-label">Kille</div><div class="score-title">Aktywnych: <span id="playersCount">0</span></div></div><div class="score-val">+${tour.scoring.killPoints}</div></div>
+      `;
+      if (isAdminLoggedIn) { document.getElementById('tournamentResultsAdminBox').style.display = 'block'; renderAdminGameCodesPanel(); }
+      renderRulesDrawerContent();
+      updateSimulator();
+      await loadDropClaims();
+      await loadLeaderboard();
+    }
+
+    function backToLobby() {
+      activeTournamentId = null;
+      document.getElementById('tournamentDetailView').style.display = 'none';
+      document.getElementById('tournamentResultsAdminBox').style.display = 'none';
+      document.getElementById('lobbyView').style.display = 'block';
+      document.getElementById('backToLobbyBtn').style.display = 'none';
+      document.getElementById('headerBadge').textContent = 'VELOX LOBBY';
+      renderLobby();
+    }
+
+    async function loadDropClaims() {
+      if (!activeTournamentId) return;
+      const { data, error } = await supabase.from('tournament_drop_claims').select('*').eq('tournament_id', activeTournamentId).order('created_at', { ascending: true });
+      if (error) setFb('dropClaimFeedback', `Błąd odczytu Supabase: ${error.message}`, false);
+      dropClaims = Array.isArray(data) ? data.filter(c => c.status !== 'rejected') : [];
+      renderDropMap();
+      renderDropSidebar();
+    }
+
+    function renderDropMap() {
+      dropCtx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+      if (!activeTournamentId) return;
+      const zones = zonesByTour[activeTournamentId] || [];
+      zones.forEach((z, i) => {
+        const col = z.color || NEON_PALETTE[i % NEON_PALETTE.length];
+        const zClaims = dropClaims.filter(c => c.zone_id === z.id);
+        const isSel = z.id === selectedZoneId;
+        dropCtx.fillStyle = hexToRgba(col, zClaims.length ? 0.52 : 0.3);
+        dropCtx.fillRect(z.x, z.y, z.w, z.h);
+        dropCtx.lineWidth = isSel ? 6 : 4;
+        dropCtx.strokeStyle = isSel ? '#ffffff' : col;
+        dropCtx.strokeRect(z.x, z.y, z.w, z.h);
+
+        const text = zClaims.length ? `${z.label}: ${zClaims.map(c => c.nickname).join(', ')}` : z.label;
+        dropCtx.font = '800 16px Montserrat, sans-serif';
+        dropCtx.textAlign = 'center';
+        const tw = dropCtx.measureText(text).width + 18;
+        dropCtx.fillStyle = 'rgba(5,5,12,0.92)';
+        dropCtx.fillRect(z.x + z.w / 2 - tw / 2, z.y + z.h / 2 - 15, tw, 30);
+        dropCtx.strokeStyle = col; dropCtx.lineWidth = 2;
+        dropCtx.strokeRect(z.x + z.w / 2 - tw / 2, z.y + z.h / 2 - 15, tw, 30);
+        dropCtx.fillStyle = '#ffffff';
+        dropCtx.fillText(text, z.x + z.w / 2, z.y + z.h / 2 + 6);
+      });
+    }
+
+    function renderDropSidebar() {
+      const el = document.getElementById('dropZonesSidebarList'); if (!el || !activeTournamentId) return;
+      const zones = zonesByTour[activeTournamentId] || [];
+      el.innerHTML = zones.map((z, i) => {
+        const col = z.color || NEON_PALETTE[i % NEON_PALETTE.length];
+        const zClaims = dropClaims.filter(c => c.zone_id === z.id);
+        return `
+          <div class="drop-zone-card ${z.id === selectedZoneId ? 'active' : ''}" style="border-left:6px solid ${esc(col)};" onclick="selectDropZone('${esc(z.id)}')">
+            <div class="drop-zone-top"><span style="color:${esc(col)};">#${i + 1} ${esc(z.label)}</span><span>${zClaims.length} graczy</span></div>
+            ${zClaims.map(c => `
+              <div class="claim-row" onclick="event.stopPropagation()">
+                <span>${esc(c.nickname)}</span>
+                ${isAdminLoggedIn ? `<button class="btn btn-danger" style="padding:3px 7px;font-size:10px;" onclick="deleteDropClaim(${c.id})">Usuń</button>` : ''}
+              </div>
+            `).join('')}
+          </div>`;
+      }).join('') || '<div class="imported-sub">Admin nie dodał jeszcze regionów dla tego turnieju.</div>';
+    }
+
+    function selectDropZone(id) {
+      selectedZoneId = id;
+      const z = (zonesByTour[activeTournamentId] || []).find(x => x.id === id);
+      document.getElementById('dropMapZoneInfo').textContent = z ? `Wybrany region: ${z.label}` : 'Wybierz region';
+      renderDropMap(); renderDropSidebar();
+    }
+
+    dropCanvas.addEventListener('click', async (e) => {
+      if (!activeTournamentId) return;
+      const pt = canvasPoint(dropCanvas, e);
+      const hit = (zonesByTour[activeTournamentId] || []).find(z => pt.x >= z.x && pt.x <= z.x + z.w && pt.y >= z.y && pt.y <= z.y + z.h);
+      if (!hit) return setFb('dropClaimFeedback', 'Kliknij w region ustalony przez admina.', false);
+      selectDropZone(hit.id);
+      if (document.getElementById('dropNickInput').value.trim()) await submitDropClaim();
+    });
+
+    async function submitDropClaim() {
+      const nick = document.getElementById('dropNickInput').value.trim();
+      if (!activeTournamentId || !selectedZoneId) return setFb('dropClaimFeedback', 'Wybierz region.', false);
+      if (!nick) return setFb('dropClaimFeedback', 'Wpisz swój nick z FN.', false);
+      const { error } = await supabase.from('tournament_drop_claims').insert([{ tournament_id: activeTournamentId, zone_id: selectedZoneId, nickname: nick, avatar_url: '', status: 'pending' }]);
+      if (error) return setFb('dropClaimFeedback', `Błąd zapisu: ${error.message}`, false);
+      setFb('dropClaimFeedback', `Zgłoszono "${nick}" na wybrany region.`);
+      await loadDropClaims();
+    }
+
+    async function deleteDropClaim(id) {
+      if (!isAdminLoggedIn) return;
+      await supabase.from('tournament_drop_claims').delete().eq('id', id);
+      await loadDropClaims();
+    }
+
+    function renderAdminGameCodesPanel() {
+      let html = '';
+      for (let i = 1; i <= 10; i++) html += `<div class="game-code-card ${activeAdminGameNum === i ? 'active' : ''}"><strong style="font-size:12px;">Gra #${i}</strong><input class="inline-input" id="admin-game-code-${i}" value="${esc(adminDraftCodes[i] || '')}" oninput="adminDraftCodes[${i}]=this.value" /><button class="btn btn-primary" style="padding:7px;font-size:11px;" onclick="startGameCode(${i})">Start Gra ${i}</button></div>`;
+      document.getElementById('adminGameCodesGrid').innerHTML = html;
+    }
+    async function saveAllGameCodes() {
+      for (let i = 1; i <= 10; i++) {
+        const code = (document.getElementById(`admin-game-code-${i}`)?.value || '').trim();
+        adminDraftCodes[i] = code;
+        await supabase.rpc('set_tournament_game_code', { p_tournament_id: activeTournamentId, p_game_number: i, p_lobby_code: code });
+      }
+      setFb('gameCodesAdminFeedback', 'Zapisano kody 1–10.');
+    }
+    async function startGameCode(gameNumber) {
+      if (gameNumber > 0) await saveAllGameCodes();
+      await supabase.rpc('activate_tournament_game', { p_tournament_id: activeTournamentId, p_game_number: gameNumber });
+      activeAdminGameNum = gameNumber; renderAdminGameCodesPanel();
+    }
+    async function checkActiveGameCode(saveNick) {
+      const nick = document.getElementById('verifyCodeNick').value.trim();
+      if (!nick || !activeTournamentId) return;
+      if (saveNick) localStorage.setItem('velox_verified_nick', nick);
+      const { data } = await supabase.rpc('get_active_game_code', { p_tournament_id: activeTournamentId, p_nickname: nick });
+      document.getElementById('codeRevealContainer').innerHTML = data?.ok ? `<div class="code-reveal-box"><div class="code-reveal-value">${esc(data.lobby_code)}</div><button class="btn btn-primary" onclick="navigator.clipboard.writeText('${esc(data.lobby_code)}')">Kopiuj</button></div>` : '';
+      setFb('codeVerifyFeedback', data?.ok ? '' : 'Brak aktywnego kodu lub nick nie jest zapisany.', Boolean(data?.ok));
+    }
+
+    function calculateMatchPoints(place, kills) {
+      const sc = tournaments.find(t => t.id === activeTournamentId)?.scoring || DEFAULT_SCORING;
+      const p = Math.max(1, Math.min(100, +place || 100)), k = Math.max(0, +kills || 0);
+      let placementPts = 0; const hits = [];
+      for (const tier of sc.tiers) {
+        let steps = 0;
+        for (let th = tier.to; th >= tier.from; th--) if (p <= th) { placementPts += tier.pointsPerStep; steps++; }
+        if (steps) hits.push(`#${tier.from}–#${tier.to}: ${steps}×`);
+      }
+      const winBonus = p === 1 ? sc.winBonus : 0, killPts = k * sc.killPoints;
+      return { placement: p, kills: k, wins: p === 1 ? 1 : 0, points: placementPts + winBonus + killPts, winBonus, killPts, hits };
+    }
+    function renderRulesDrawerContent() {
+      const sc = tournaments.find(t => t.id === activeTournamentId)?.scoring || tournaments[0]?.scoring || DEFAULT_SCORING;
+      document.getElementById('activeScoringRulesList').innerHTML = `<div class="tier-row"><span>🏆 <strong>#1 Win</strong></span><strong>+${sc.winBonus} PKT</strong></div>${(sc.tiers||[]).map(t=>`<div class="tier-row"><span>🔥 <strong>#${t.to}–#${t.from}</strong></span><strong>+${t.pointsPerStep} PKT</strong></div>`).join('')}<div class="tier-row"><span>🎯 <strong>Kill</strong></span><strong>+${sc.killPoints} PKT</strong></div>`;
+    }
+    function updateSimulator() {
+      const c = calculateMatchPoints(document.getElementById('simPlace').value, document.getElementById('simKills').value);
+      document.getElementById('simResult').textContent = `Wynik meczu: ${c.points} PKT`;
+      document.getElementById('simBreakdown').textContent = `${c.hits.join(' | ') || 'brak progów'} • #1: +${c.winBonus} • Kille: +${c.killPts}`;
+    }
+
+    function handleFnFile(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('fnRawInput').value = String(r.result || ''); importFromFnTools(); }; r.readAsText(f); }
+    async function importFromFnTools() {
+      const matchId = document.getElementById('fnMatchId').value.trim() || 'match';
+      const rows = document.getElementById('fnRawInput').value.trim().split(/\r?\n/).filter(Boolean).map(line => {
+        const [nick, pl, kl] = line.split(/[,;|\t]+/).map(x => x.trim());
+        const c = calculateMatchPoints(pl, kl);
+        return { match_id: `${activeTournamentId}::${matchId}`, nickname: nick, placement: c.placement, kills: c.kills, wins: c.wins, points: c.points };
+      });
+      const { error } = await supabase.from('leaderboard_entries').insert(rows);
+      setFb('fnFeedback', error ? error.message : 'Zaimportowano.', !error);
+      await loadLeaderboard();
+    }
+    async function submitSingleEntry() {
+      const nick = document.getElementById('singleNick').value.trim(); if (!nick) return;
+      const c = calculateMatchPoints(document.getElementById('singlePlace').value, document.getElementById('singleKills').value);
+      const { error } = await supabase.from('leaderboard_entries').insert([{ match_id: `${activeTournamentId}::${document.getElementById('singleMatchId').value.trim() || 'match'}`, nickname: nick, placement: c.placement, kills: c.kills, wins: c.wins, points: c.points }]);
+      setFb('singleFeedback', error ? error.message : 'Zapisano.', !error);
+      await loadLeaderboard();
+    }
+    async function deleteBatchByMatchId(matchId) { await supabase.from('leaderboard_entries').delete().eq('match_id', matchId); await loadLeaderboard(); }
+    async function clearAllLeaderboardEntries() { await supabase.from('leaderboard_entries').delete().like('match_id', `${activeTournamentId}::%`); await loadLeaderboard(); }
+
+    function renderImportedBatches() {
+      const el = document.getElementById('importedBatchesList'); if (!el) return;
+      const batches = new Map();
+      for (const r of rawEntries) {
+        const k = r.match_id || 'bez-id';
+        const cur = batches.get(k) || { raw: k, name: k.includes('::') ? k.split('::').slice(1).join('::') : k, count: 0, pts: 0 };
+        cur.count++; cur.pts += r.points || 0; batches.set(k, cur);
+      }
+      el.innerHTML = Array.from(batches.values()).map(b => `<div class="imported-item"><div class="imported-meta"><span class="imported-name">${esc(b.name)}</span><span class="imported-sub">Rekordy: ${b.count} • Suma: ${b.pts} PKT</span></div><button class="btn btn-danger" onclick="deleteBatchByMatchId('${esc(b.raw).replace(/'/g,"\\'")}')">Usuń</button></div>`).join('') || '<div class="imported-sub">Brak wyników.</div>';
+    }
+
+    function renderPodium(sorted) {
+      const p = document.getElementById('podiumSection');
+      if (sorted.length < 3) { p.style.display = 'none'; return; }
+      const [first, second, third] = sorted;
+      p.style.display = 'grid';
+      p.innerHTML = [second, first, third].map((pl, idx) => `<div class="podium-card ${idx===1?'first':''}" onclick="openPlayerModal('${esc(pl.nickname).replace(/'/g,"\\'")}')"><div class="podium-nick">${idx===1?'👑 ':''}${esc(pl.nickname)}</div><div class="podium-pts">${pl.points} PKT</div><div class="podium-meta"><span>🎯 ${pl.kills}</span><span>🏆 ${pl.wins}</span><span>🎮 ${pl.matches}</span></div></div>`).join('');
+    }
+
+    async function loadLeaderboard() {
+      const { data } = await supabase.from('leaderboard_entries').select('*');
+      rawEntries = (data || []).filter(r => String(r.match_id || '').startsWith(`${activeTournamentId}::`));
+      const map = new Map(); playerGamesMap.clear();
+      for (const r of rawEntries) {
+        const cur = map.get(r.nickname) || { nickname: r.nickname, points: 0, kills: 0, wins: 0, matches: 0 };
+        cur.points += r.points || 0; cur.kills += r.kills || 0; cur.wins += r.wins || 0; cur.matches += 1;
+        map.set(r.nickname, cur);
+        playerGamesMap.set(r.nickname, [...(playerGamesMap.get(r.nickname) || []), { matchId: r.match_id, placement: r.placement ?? 100, kills: r.kills ?? 0, points: r.points ?? 0 }]);
+      }
+      livePlayers = Array.from(map.values()).sort((a, b) => b.points - a.points || b.kills - a.kills);
+      renderLeaderboard(); renderImportedBatches();
+    }
+
+    function renderLeaderboard() {
+      const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      const src = previewMode ? DEMO_PLAYERS : livePlayers;
+      const c = document.getElementById('playersCount'); if (c) c.textContent = src.length;
+      renderPodium(src);
+      const filtered = q ? src.filter(p => p.nickname.toLowerCase().includes(q)) : src;
+      document.getElementById('tbody').innerHTML = filtered.map((p, i) => {
+        const rank = src.findIndex(x => x.nickname === p.nickname) + 1;
+        return `<tr class="player-row" onclick="openPlayerModal('${esc(p.nickname).replace(/'/g,"\\'")}')"><td>#${rank}</td><td><div class="player-cell"><span class="player-avatar">${esc(p.nickname.slice(0,2).toUpperCase())}</span>${esc(p.nickname)}</div></td><td class="pts-cell">${p.points} pkt</td><td>${p.kills}</td><td><span class="win-badge">🏆 ${p.wins}</span></td><td>${p.matches}</td><td>${(p.matches?p.points/p.matches:0).toFixed(1)} pkt</td></tr>`;
+      }).join('') || '<tr><td colspan="7"><div class="empty-state"><h3>Brak wyników</h3></div></td></tr>';
+    }
+
+    function openPlayerModal(nick) {
+      const games = playerGamesMap.get(nick) || [];
+      document.getElementById('playerModalTitle').textContent = nick;
+      document.getElementById('playerModalSub').textContent = `Rozegrane gry: ${games.length}`;
+      document.getElementById('playerGamesList').innerHTML = games.map((g, i) => `<div class="game-card"><div class="game-card-title">Gra #${i+1} • ${esc(g.matchId)}</div><div class="game-stats"><span class="stat-chip">Topka: #${g.placement}</span><span class="stat-chip">Kille: ${g.kills}</span><span class="stat-chip pts">+${g.points} PKT</span></div></div>`).join('') || '<div class="imported-sub">Brak gier.</div>';
+      document.getElementById('playerModalOverlay').classList.remove('hidden');
+    }
+    function closePlayerModal() { document.getElementById('playerModalOverlay').classList.add('hidden'); }
+    function closePlayerModalOnBackdrop(e) { if (e.target.id === 'playerModalOverlay') closePlayerModal(); }
+    function toggleDrawer(id) { document.getElementById(id).classList.toggle('open'); if (id === 'adminDrawer') { onAdminTournamentChange(true); } if (id === 'rulesDrawer') { renderRulesDrawerContent(); updateSimulator(); } }
+    function togglePreviewMode() { previewMode = !previewMode; document.getElementById('demoToggleBtn').textContent = previewMode ? 'Wróć do bazy' : 'Podgląd tabeli (Demo)'; renderLeaderboard(); }
+    function resetAllTournamentData() { localStorage.removeItem(STORAGE_KEY); location.reload(); }
+
+    Object.assign(window, {
+      openGateLoginForm, skipGateToLobby, submitGateLogin, logoutAdmin, toggleDrawer, resetAllTournamentData,
+      syncFromSupabase, createTournament, saveTournamentEdits, deleteSelectedTournament, onAdminTournamentChange,
+      uploadTournamentMap, registerForTournament, adminAddSignup, adminRemoveSignup, renderAdminSignupsManager,
+      setAdminZoneMode, selectAdminZone, prepareNewDraftZone, syncSelectedZoneFromInspector,
+      saveSelectedZoneToSupabase, deleteSelectedZone,
+      addPrizeTierRow, addScoreTierRow,
+      openTournament, backToLobby, selectDropZone, submitDropClaim, deleteDropClaim,
+      saveAllGameCodes, startGameCode, checkActiveGameCode, handleFnFile, importFromFnTools,
+      submitSingleEntry, deleteBatchByMatchId, clearAllLeaderboardEntries, loadLeaderboard, renderLeaderboard,
+      togglePreviewMode, updateSimulator, openPlayerModal, closePlayerModal, closePlayerModalOnBackdrop
+    });
+
+    dropImg.addEventListener('load', renderDropMap);
+    adminImg.addEventListener('load', renderAdminZoneCanvas);
+    initBuilders();
+    spawnParticles();
+    renderRulesDrawerContent();
+    updateSimulator();
+    syncFromSupabase();
+    supabase
+      .channel('velox-full-live-v8')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, () => syncFromSupabase())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_registrations' }, () => syncFromSupabase())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_drop_zones' }, () => syncFromSupabase())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_drop_claims' }, () => { if (activeTournamentId) loadDropClaims(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leaderboard_entries' }, () => { if (activeTournamentId) loadLeaderboard(); })
+      .subscribe();
+  </script>
+</body>
+</html>
