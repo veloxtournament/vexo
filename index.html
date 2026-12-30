@@ -1673,11 +1673,12 @@
       document.getElementById('simBreakdown').textContent = `${c.hits.join(' | ') || 'brak progów'} • #1: +${c.winBonus} • Kille: +${c.killPts}`;
     }
 
-    function handleFnFile(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('fnRawInput').value = String(r.result || ''); importFromFnTools(); }; r.readAsText(f); }
+    function handleFnFile(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('fnRawInput').value = String(r.result || ''); }; r.readAsText(f); }
     async function importFromFnTools() {
       const matchId = document.getElementById('fnMatchId').value.trim() || 'match';
       const raw = document.getElementById('fnRawInput').value.trim();
       if (!raw) return setFb('fnFeedback', 'Wklej dane CSV lub JSON z FN-Tools.', false);
+      if (!activeTournamentId) return setFb('fnFeedback', 'Najpierw wejdź do turnieju.', false);
 
       let parsed = [];
 
@@ -1687,12 +1688,36 @@
           const arr = Array.isArray(json)
             ? json
             : (json.players || json.teams || json.results || json.entries || Object.values(json).find(Array.isArray) || []);
-          parsed = arr.map(item => {
-            const nick = String(item.nickname || item.name || item.player || item.username || item.epicName || item.team || '').trim();
-            const pl = Number(item.placement ?? item.place ?? item.rank ?? 100);
-            const kl = Number(item.kills ?? item.elims ?? item.eliminations ?? 0);
-            return { nick, pl, kl };
-          }).filter(x => x.nick);
+
+          for (const item of arr) {
+            if (!item || typeof item !== 'object') continue;
+
+            const members = Array.isArray(item.partyMemberList) && item.partyMemberList.length
+              ? item.partyMemberList
+              : [item.nickname || item.name || item.player || item.username || item.epicName || ''].filter(Boolean);
+
+            const matchVals = item.matchs && typeof item.matchs === 'object' ? Object.values(item.matchs) : [];
+            const fallbackPlace = Number(
+              Array.isArray(item.partyPlacementList) ? item.partyPlacementList[0] :
+              (item.placement ?? item.place ?? item.rank ?? matchVals[0]?.partyPlacement ?? 100)
+            );
+            const fallbackKills = Number(
+              Array.isArray(item.partyKillsList) ? item.partyKillsList.reduce((a, b) => a + (Number(b) || 0), 0) :
+              (item.kills ?? item.elims ?? item.eliminations ?? matchVals[0]?.partyKills ?? 0)
+            );
+
+            for (let idx = 0; idx < members.length; idx++) {
+              const nick = String(members[idx] || '').trim();
+              if (!nick) continue;
+              const pl = Number(item.partyPlacementList?.[idx] ?? fallbackPlace);
+              const kl = Number(item.partyKillsList?.[idx] ?? fallbackKills);
+              parsed.push({
+                nick,
+                pl: Number.isFinite(pl) ? pl : 100,
+                kl: Number.isFinite(kl) ? kl : 0
+              });
+            }
+          }
         } catch (e) {
           return setFb('fnFeedback', `Błędny JSON: ${e.message}`, false);
         }
