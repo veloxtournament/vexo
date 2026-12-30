@@ -1676,15 +1676,56 @@
     function handleFnFile(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById('fnRawInput').value = String(r.result || ''); importFromFnTools(); }; r.readAsText(f); }
     async function importFromFnTools() {
       const matchId = document.getElementById('fnMatchId').value.trim() || 'match';
-      const rows = document.getElementById('fnRawInput').value.trim().split(/\r?\n/).filter(Boolean).map(line => {
-        const [nick, pl, kl] = line.split(/[,;|\t]+/).map(x => x.trim());
+      const raw = document.getElementById('fnRawInput').value.trim();
+      if (!raw) return setFb('fnFeedback', 'Wklej dane CSV lub JSON z FN-Tools.', false);
+
+      let parsed = [];
+
+      if (raw.startsWith('[') || raw.startsWith('{')) {
+        try {
+          const json = JSON.parse(raw);
+          const arr = Array.isArray(json)
+            ? json
+            : (json.players || json.teams || json.results || json.entries || Object.values(json).find(Array.isArray) || []);
+          parsed = arr.map(item => {
+            const nick = String(item.nickname || item.name || item.player || item.username || item.epicName || item.team || '').trim();
+            const pl = Number(item.placement ?? item.place ?? item.rank ?? 100);
+            const kl = Number(item.kills ?? item.elims ?? item.eliminations ?? 0);
+            return { nick, pl, kl };
+          }).filter(x => x.nick);
+        } catch (e) {
+          return setFb('fnFeedback', `Błędny JSON: ${e.message}`, false);
+        }
+      } else {
+        parsed = raw.split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(l => l && !/^(nick|nickname|player|name|miejsce|placement)[,;|\t]/i.test(l))
+          .map(line => {
+            const parts = line.split(/[,;|\t]+/).map(x => x.trim().replace(/^["']|["']$/g, ''));
+            return { nick: parts[0] || '', pl: Number(parts[1] ?? 100), kl: Number(parts[2] ?? 0) };
+          })
+          .filter(x => x.nick && !Number.isNaN(x.pl));
+      }
+
+      if (!parsed.length) return setFb('fnFeedback', 'Nie znaleziono żadnych graczy w tym pliku.', false);
+
+      const rows = parsed.map(({ nick, pl, kl }) => {
         const c = calculateMatchPoints(pl, kl);
-        return { match_id: `${activeTournamentId}::${matchId}`, nickname: nick, placement: c.placement, kills: c.kills, wins: c.wins, points: c.points };
+        return {
+          match_id: `${activeTournamentId}::${matchId}`,
+          nickname: nick,
+          placement: c.placement,
+          kills: c.kills,
+          wins: c.wins,
+          points: c.points
+        };
       });
+
       const { error } = await supabase.from('leaderboard_entries').insert(rows);
-      setFb('fnFeedback', error ? error.message : 'Zaimportowano.', !error);
+      setFb('fnFeedback', error ? `Błąd: ${error.message}` : `Zaimportowano ${rows.length} graczy!`, !error);
       await loadLeaderboard();
     }
+
     async function submitSingleEntry() {
       const nick = document.getElementById('singleNick').value.trim(); if (!nick) return;
       const c = calculateMatchPoints(document.getElementById('singlePlace').value, document.getElementById('singleKills').value);
